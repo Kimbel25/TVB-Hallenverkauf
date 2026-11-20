@@ -1,4 +1,4 @@
-# TVB Hallenverkauf – Version 6.3
+# TVB Hallenverkauf – Version 6.4
 
 Turnverein Birkenfeld · Abteilung Handball · Saison 2026/2027
 
@@ -20,7 +20,7 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
 
 ## Manuell aktualisieren
 
-1. TVB-Hallenverkauf-V6.3.zip entpacken.
+1. TVB-Hallenverkauf-V6.4.zip entpacken.
 2. Den gesamten Inhalt des entpackten Ordners im GitHub-Repository
    Kimbel25/TVB-Hallenverkauf auf oberster Ebene hochladen. Alle mitgelieferten
    Dateien ersetzen bzw. hinzufügen und gemeinsam committen. Nicht die ZIP oder
@@ -32,6 +32,29 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
    für den neuen Ablauf „Neue Abrechnung“ wählen.
 5. Beide nachfolgenden Abläufe mit Testdaten prüfen, einschließlich PDF und JSON
    in Dropbox. Das Paket wurde lokal geprüft; die echte Veröffentlichung erfolgt manuell.
+
+## Neu in Version 6.4 (Datenformat 6.4)
+
+Keine neuen Secrets. Neue Abrechnungen werden unter Abrechnungen/V6_4/ abgelegt.
+
+- Belegnummer: Der Server vergibt bei der ersten Übermittlung V + Datum JJMMTT + laufende
+  Nummer des Tages, z. B. V261115-1. Reserviert wird über Abrechnungen/_Belegnummern/ –
+  zwei Abrechnungen eines Tages erhalten nie dieselbe Nummer, Wiederholungen behalten ihre.
+  Offene und komplette Fassung haben dieselbe Nummer. Sie steht im PDF rechts oben auf
+  Höhe des Datums, im JSON (belegnummer), im Erfolgsfenster und im Status der App.
+  Ältere 6.1-Vorgänge bleiben ohne Nummer (unverändertes Format).
+- Abzüge („−“-Zeilen) und alle Auszahlungen erscheinen im PDF und in der App-Auswertung rot.
+- Korrektur kompletter Abrechnungen: ⋯ → „Abrechnung korrigieren“ (Kassierer-Passwort),
+  komplette JSON aus Dropbox auswählen. Alles ist änderbar (Mengen, Ausgaben/Nachzügler-Bons,
+  Kassenzählung, Mannschaft, Name, Bemerkung). Ein Korrekturgrund ist Pflicht und steht nur im
+  JSON. Die App zeigt Original, Neu und Differenz (z. B. Nachzahlung an die Mannschaft).
+  „Korrektur speichern“ legt im selben Ordner „…_komplett_2.pdf/.json“ ab (weitere: _3 …);
+  das Original bleibt unverändert. Für eine weitere Korrektur immer die neueste JSON laden.
+  Auf dem Beleg erkennbar nur am unauffälligen „· 2“ hinter der Vorgangsnummer in der
+  Fußzeile. Im JSON steht das Protokoll „korrekturen“ (Stand, Datum, Grund, alle Änderungen
+  alt → neu, Signatur der Vorfassung). Offene Abrechnungen werden nicht korrigiert, sondern
+  zuerst normal abgeschlossen.
+- Hinweis iFinance-Import: korrigierte Dateien heißen …_komplett_2.json.
 
 ## Neu in Version 6.3
 
@@ -207,7 +230,7 @@ Die vorhandenen iPhone-Home-Icons bleiben erhalten.
 
 ## Prüfstand
 
-37 lokale Funktionstests (seit 6.3 inkl. Verbindungstest): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
+41 lokale Funktionstests (inkl. Verbindungstest, Belegnummer und Korrektur): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
 Stückelung, parallele Ordnernamen, Teilfehler/Wiederholung, geschützte PDF-Vorschau,
 signierter Import, manipulierte Vorlagen und zweistufiger Abschluss.
 Zusätzlich Browserprüfung der oberen Knöpfe, Passwortöffnung und fehlenden Einnahmenfelder

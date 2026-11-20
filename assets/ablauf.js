@@ -1,8 +1,8 @@
 // Zentrale Versionsangaben. Die App-Version ist nur Anzeige; das Datenformat bestimmt
 // Server-Prüfung, PDF-Layout und Ablageordner und bleibt bei reinen Oberflächen-Updates gleich.
-const APP_VERSION='6.3';
-const DATENFORMAT='6.1';
-const NEUE_FORMATE=['6.0','6.1'];
+const APP_VERSION='6.4';
+const DATENFORMAT='6.4';
+const NEUE_FORMATE=['6.0','6.1','6.4'];
 const ZAEHL_FORMATE=['5.0',...NEUE_FORMATE];
 const BEKANNTE_FORMATE=['4.1','4.2','4.3','4.4','4.5',...ZAEHL_FORMATE];
 const SAISON='2026/2027';
@@ -10,12 +10,17 @@ const istNeuesFormat=v=>NEUE_FORMATE.includes(v);
 
 // Kassierer-Freigabe bleibt nur im Arbeitsspeicher. Kein Passwort im Browser-Speicher.
 let auswertungEntsperrt=false,kassiererPasswort='',formularVersion=DATENFORMAT;
-let importKontext=null,sheetZweck='';
+let importKontext=null,sheetZweck='',dateiModus='offen';
 const importKey='tvb_kassierer_import_v6';
 try{const c=JSON.parse(localStorage.getItem(importKey)||'null');if(c&&typeof c.id==='string'&&typeof c.nachweisOffen==='string')importKontext=c;}catch{}
+// Korrektur einer kompletten Abrechnung (seit 6.4). Das geladene Original wird unverändert
+// mitgeschickt, damit der Server Echtheit, Ordner und Unterschiede selbst prüfen kann.
+let korrekturKontext=null;
+const korrekturKey='tvb_korrektur_v64';
+try{const c=JSON.parse(localStorage.getItem(korrekturKey)||'null');if(c&&typeof c.id==='string'&&c.original&&Number.isInteger(c.stand))korrekturKontext=c;}catch{}
 function schutzDaten(){return {kassiererPasswort,nachweisOffen:importKontext?.nachweisOffen};}
 function wirdGezaehlt(){
- return $('zaehlVerantwortung').value==='hallendienst'||!!importKontext||
+ return $('zaehlVerantwortung').value==='hallendienst'||!!importKontext||!!korrekturKontext||
   !!(istNeuesFormat(storedSubmission?.abrechnung.version)&&storedSubmission.abrechnung.kasse?.modus!=='ausstehend');
 }
 function zustaendigkeitAnzeigen(){
@@ -71,7 +76,33 @@ function jsonLadenStarten(){
  if(!auswertungEntsperrt){zeigeKassiererAnmeldung('Zum Laden einer JSON zuerst das Kassierer-Passwort eingeben. Danach die JSON-Datei auswählen.','json');return;}
  zeigeKassiererAnmeldung('','json');
 }
-function jsonDateiWaehlen(){$('jsonDatei').click();}
+function jsonDateiWaehlen(modus='offen'){dateiModus=modus;$('jsonDatei').click();}
+function korrekturStarten(){
+ if(sending||(storedSubmission&&storedSubmission.state!=='sent')){toast('Bitte zuerst den offenen Übermittlungsversuch abschließen.','fehler');return;}
+ if(!auswertungEntsperrt){zeigeKassiererAnmeldung('Zum Korrigieren zuerst das Kassierer-Passwort eingeben. Danach die komplette JSON-Datei auswählen.','json');return;}
+ zeigeKassiererAnmeldung('','json');
+}
+async function korrekturDateiLaden(beleg){
+ $('importStatus').textContent='Wird geprüft …';
+ const result=await kassiererApi('/api/korrektur',{kassiererPasswort,beleg});
+ $('importStatus').textContent='';
+ const nr=result.abrechnung.belegnummer?' (Beleg '+result.abrechnung.belegnummer+')':'';
+ if(!await bestaetigen('Abrechnung korrigieren?','Die Abrechnung'+nr+' wird zum Bearbeiten geladen. Gespeichert wird später als Stand '+(result.stand+1)+' neben dem Original; das Original bleibt unverändert.','Laden'))return;
+ clearTimeout(saveTimer);
+ const heute=new Date().toLocaleDateString('en-CA');
+ korrekturKontext={id:result.abrechnung.id,original:beleg,stand:result.stand,belegnummer:result.abrechnung.belegnummer||'',datum:heute};
+ localStorage.setItem(korrekturKey,JSON.stringify(korrekturKontext));
+ localStorage.setItem(key,JSON.stringify({...result.abrechnung,version:DATENFORMAT}));
+ localStorage.removeItem(sendKey);localStorage.removeItem(importKey);
+ storedSubmission=null;importKontext=null;previewId=korrekturKontext.id;
+ laden();renderWaren();renderAusgaben();berechnen();lockForm(false);korrekturAnzeigen();
+ $('korrekturGrund').value='';
+ sendeKnopf('Korrektur speichern');$('sendenButton').disabled=false;
+ $('sendeStatus').textContent='Korrekturmodus: Werte ändern, Grund eintragen und „Korrektur speichern“ tippen.';
+ kassiererSchliessen();
+ toast('Abrechnung zum Korrigieren geladen.','ok');
+ scrollTo({top:0,behavior:'smooth'});
+}
 async function jsonDateiLaden(){
  const input=$('jsonDatei'),file=input.files?.[0];if(!file)return;
  try{
@@ -79,6 +110,7 @@ async function jsonDateiLaden(){
   if(sending||(storedSubmission&&storedSubmission.state!=='sent'))throw Error('Bitte zuerst den offenen Übermittlungsversuch abschließen.');
   if(file.size>50000)throw Error('Diese JSON-Datei ist zu groß.');
   let beleg;try{beleg=JSON.parse(await file.text());}catch{throw Error('Die ausgewählte Datei enthält keine gültige JSON-Abrechnung.');}
+  if(dateiModus==='korrektur'){await korrekturDateiLaden(beleg);return;}
   $('importStatus').textContent='Wird geprüft …';
   const result=await kassiererApi('/api/import',{kassiererPasswort,beleg});
   $('importStatus').textContent='';
@@ -86,7 +118,7 @@ async function jsonDateiLaden(){
   clearTimeout(saveTimer);
   const context={id:result.abrechnung.id,nachweisOffen:result.nachweisOffen};
   localStorage.setItem(importKey,JSON.stringify(context));localStorage.setItem(key,JSON.stringify(result.abrechnung));localStorage.removeItem(sendKey);
-  storedSubmission=null;importKontext=context;previewId=context.id;
+  storedSubmission=null;importKontext=context;previewId=context.id;korrekturKontext=null;localStorage.removeItem(korrekturKey);korrekturAnzeigen();
   laden();renderWaren();renderAusgaben();berechnen();lockForm(false);
   sendeKnopf('Komplette Abrechnung übermitteln');$('sendenButton').disabled=false;
   $('sendeStatus').textContent='Offene Vorlage geladen. Bitte nur noch die Kasse zählen und erneut übermitteln.';

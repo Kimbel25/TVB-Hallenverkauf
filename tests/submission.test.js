@@ -379,3 +379,73 @@ test('Verbindungstest meldet fehlende Secrets und Kollision des echten Vereinsco
   assert.equal(kollision.data.ok,true);assert.equal(kollision.data.schritte[1].status,'warnung');
   assert.equal(fake.files.size,0);
 }));
+
+// ---------- Version 6.4: Belegnummer, rote Abzüge, Korrektur ----------
+function f64(id,{datum='2026-11-15',offen=false,bestand=400}={}){
+ const input=nextFixture(id);input.abrechnung.version='6.4';input.abrechnung.datum=datum;
+ input.abrechnung.kassenVerantwortung=offen?'kassierer':'hallendienst';
+ input.abrechnung.kasse=offen?{modus:'ausstehend'}:{modus:'betrag',bestand};
+ return input;
+}
+const lies=(fake,ende)=>JSON.parse(new TextDecoder().decode([...fake.files.entries()].find(([p])=>p.endsWith(ende))[1]));
+async function korrekturLaden(beleg,pw='unit-cashier'){
+ const request=new Request('https://example.test/api/korrektur',{method:'POST',headers:{Origin:'https://example.test','Content-Type':'application/json'},body:JSON.stringify({kassiererPasswort:pw,beleg})});
+ const response=await kassiererEndpoint({request,env:{...env,...cashAuth}},true,true);return {status:response.status,data:await response.json()};
+}
+const korr=(original,abrechnung,grund='Nachzügler-Bon Bäcker',datum=new Date().toISOString().slice(0,10))=>
+ ({id:original.id,abrechnung,kassiererPasswort:'unit-cashier',korrektur:{original,grund,datum}});
+test('6.4 vergibt Belegnummern je Tag fortlaufend, idempotent und ohne Browser-Vorgabe',async()=>withDropbox(async fake=>{
+ const a=f64('00000000-0000-4000-8000-000000000641');a.abrechnung.belegnummer='V261115-77';
+ const r1=await send(a,{env:cashAuth});assert.equal(r1.status,200);assert.equal(r1.data.belegnummer,'V261115-1');
+ assert.equal(lies(fake,'_komplett.json').belegnummer,'V261115-1');
+ const anzahl=fake.files.size;assert.deepEqual(await send(a,{env:cashAuth}),r1);assert.equal(fake.files.size,anzahl);
+ const b=f64('00000000-0000-4000-8000-000000000642');assert.equal((await send(b,{env:cashAuth})).data.belegnummer,'V261115-2');
+ const c=f64('00000000-0000-4000-8000-000000000643',{datum:'2026-11-16'});assert.equal((await send(c,{env:cashAuth})).data.belegnummer,'V261116-1');
+ assert.ok(fake.files.has('/Abrechnungen/_Belegnummern/V261115-2.lock'));
+ assert.ok([...fake.files.keys()].some(p=>p.startsWith('/Abrechnungen/V6_4/')&&p.endsWith('_komplett.pdf')));
+ const pdf=[...fake.files.entries()].find(([p])=>p.endsWith('_komplett.pdf'))[1];await writeFile('tmp/pdfs/v64-komplett.pdf',pdf);
+}));
+test('6.4 offene Abrechnung behält ihre Belegnummer beim Kassierer-Abschluss',async()=>withDropbox(async fake=>{
+ const input=f64('00000000-0000-4000-8000-000000000644',{offen:true});
+ const r=await send(input,{env:cashAuth});assert.equal(r.data.belegnummer,'V261115-1');assert.equal(r.data.abrechnungsstatus,'offen');
+ const open=lies(fake,'Damen 1 _ Herren.json');assert.equal(open.belegnummer,'V261115-1');
+ const loaded=await admin({kassiererPasswort:'unit-cashier',beleg:open},true);assert.equal(loaded.status,200);
+ const final={id:input.id,abrechnung:{...loaded.data.abrechnung,kasse:{modus:'betrag',bestand:372}},kassiererPasswort:'unit-cashier',nachweisOffen:loaded.data.nachweisOffen};
+ const fertig=await send(final,{env:cashAuth});assert.equal(fertig.status,200);assert.equal(fertig.data.belegnummer,'V261115-1');
+ const falsch=structuredClone(final);falsch.abrechnung.belegnummer='V261115-9';assert.equal((await send(falsch,{env:cashAuth})).status,400);
+ assert.ok(!fake.files.has('/Abrechnungen/_Belegnummern/V261115-2.lock'));
+}));
+test('Korrektur speichert _komplett_2 mit Protokoll, Original bleibt, Stände sind unveränderlich',async()=>withDropbox(async fake=>{
+ const input=f64('00000000-0000-4000-8000-000000000645');assert.equal((await send(input,{env:cashAuth})).status,200);
+ const original=lies(fake,'_komplett.json');const vorher=new Map(fake.files);
+ assert.equal((await korrekturLaden(original,'falsch')).status,403);
+ const geladen=await korrekturLaden(original);assert.equal(geladen.status,200);assert.equal(geladen.data.stand,1);
+ const neu=structuredClone(geladen.data.abrechnung);neu.kasse={modus:'betrag',bestand:410.5};neu.ausgaben.push({text:'Bäcker (Nachzügler)',betrag:12.3});
+ assert.equal((await send(korr(original,geladen.data.abrechnung),{env:cashAuth})).status,400); // keine Änderung
+ const ohneGrund=korr(original,neu,'  ');assert.equal((await send(ohneGrund,{env:cashAuth})).status,400);
+ const ohnePw=korr(original,neu);delete ohnePw.kassiererPasswort;assert.equal((await send(ohnePw,{env:cashAuth})).status,403);
+ const manipuliert=structuredClone(original);manipuliert.person='Jemand';assert.equal((await send(korr(manipuliert,neu),{env:cashAuth})).status,400);
+ const r=await send(korr(original,neu),{env:cashAuth});assert.equal(r.status,200);assert.equal(r.data.korrekturStand,2);assert.equal(r.data.belegnummer,'V261115-1');
+ for(const [p,b] of vorher)assert.deepEqual(fake.files.get(p),b);
+ const k2=lies(fake,'_komplett_2.json');assert.equal(k2.korrekturen.length,1);assert.equal(k2.korrekturen[0].stand,2);
+ assert.ok(k2.korrekturen[0].aenderungen.some(a=>a.feld==='Bestand nach Kassenzählung'&&a.alt==='400,00 €'&&a.neu==='410,50 €'));
+ assert.equal(k2.kassenabrechnung.bestandCent,41050);assert.equal(k2.belegnummer,'V261115-1');
+ assert.ok([...fake.files.keys()].some(p=>/\/2026-11-15_Hallenverkauf_Damen 1 _ Herren\/2026-11-15_Hallenverkauf_Damen 1 _ Herren_komplett_2\.pdf$/.test(p)));
+ const n=fake.files.size;assert.equal((await send(korr(original,neu),{env:cashAuth})).status,200);assert.equal(fake.files.size,n);
+ const anders=structuredClone(neu);anders.kasse.bestand=411;assert.equal((await send(korr(original,anders),{env:cashAuth})).status,409);
+ const weiter=await korrekturLaden(k2);assert.equal(weiter.data.stand,2);
+ const r3=await send(korr(k2,anders,'Zählfehler'),{env:cashAuth});assert.equal(r3.status,200);assert.equal(r3.data.korrekturStand,3);
+ const k3=lies(fake,'_komplett_3.json');assert.deepEqual(k3.korrekturen.map(k=>k.stand),[2,3]);
+ await writeFile('tmp/pdfs/v64-korrektur.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett_3.pdf'))[1]);
+}));
+test('Korrektur einer 6.1-Abrechnung bleibt im V6_1-Ordner und erhält eine Belegnummer; offene werden abgelehnt',async()=>withDropbox(async fake=>{
+ const alt=nextFixture('00000000-0000-4000-8000-000000000647');alt.abrechnung.version='6.1';alt.abrechnung.kassenVerantwortung='hallendienst';alt.abrechnung.kasse={modus:'betrag',bestand:372};
+ assert.equal((await send(alt,{env:cashAuth})).status,200);const original=lies(fake,'_komplett.json');
+ const geladen=await korrekturLaden(original);assert.equal(geladen.status,200);
+ const neu={...geladen.data.abrechnung,version:'6.4',person:'Erika Müller-Schmidt'};
+ const r=await send(korr(original,neu,'Name korrigiert'),{env:cashAuth});assert.equal(r.status,200);assert.equal(r.data.belegnummer,'V261103-1');
+ assert.ok([...fake.files.keys()].some(p=>p.startsWith('/Abrechnungen/V6_1/')&&p.endsWith('_komplett_2.json')));
+ const offen=f64('00000000-0000-4000-8000-000000000648',{offen:true});assert.equal((await send(offen,{env:cashAuth})).status,200);
+ const offenJson=JSON.parse(new TextDecoder().decode([...fake.files.entries()].find(([p])=>p.includes('/V6_4/')&&p.endsWith('.json')&&!p.includes('_Vorgaenge'))[1]));
+ assert.equal((await korrekturLaden(offenJson)).status,400);
+}));

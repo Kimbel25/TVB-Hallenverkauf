@@ -1,7 +1,7 @@
 # TVB Hallenverkauf – vollständige Projekt- und Übergabedokumentation
 
 **Dokumentationsstand:** 12. November 2026  
-**Zuletzt hier erstellte Anwendungsversion:** 6.3, Datenformat 6.1, Paketversion `6.3.0`  
+**Zuletzt hier erstellte Anwendungsversion:** 6.4, Datenformat 6.4, Paketversion `6.4.0`  
 **Verein:** Turnverein Birkenfeld · Abteilung Handball  
 **Saison:** 2026/2027
 
@@ -146,6 +146,14 @@ Seit Version 6.1 gibt es für neue Abrechnungen keine Eingabefelder und keine PD
 Für Kompatibilität können die technischen Felder `sonstigeEinnahmen: 0` und `einnahmenText: ""` weiterhin in neuen JSON-Dateien vorkommen. Das ist keine erneute Erfassung von Spenden.
 
 Bei älteren importierten Abrechnungen bleiben bereits enthaltene Einnahmen und deren ursprüngliche Rechnung erhalten. Die App zeigt vorhandene positive Werte als Hinweis auf den Altbeleg an, ohne sie zur Bearbeitung freizugeben.
+
+### 3.10 Belegnummer, rote Abzüge und Korrektur, seit 6.4
+
+**Belegnummer.** Format `V` + Belegdatum `JJMMTT` + `-` + laufende Nummer des Tages (gleiches Schema wie beim Papierimport). Vergabe ausschließlich am Server bei der ersten Übermittlungsstufe: `belegnummerReservieren()` versucht `/Abrechnungen/_Belegnummern/V…-1.lock`, `-2` … mit Inhalt `{id}` im Dropbox-Modus `add`. Gleicher Inhalt = dieselbe Vorgangs-ID → idempotent; fremde ID → nächste Nummer. Vom Browser gesendete Nummern werden bei neuen Vorgängen verworfen; beim Kassierer-Abschluss stammt sie aus der signierten offenen Vorlage. Die Nummer ist Teil der Signatur. Nummern werden nie freigegeben; bricht ein Vorgang nach der Reservierung dauerhaft ab, entsteht eine Lücke.
+
+**Rot.** PDF 6.4 und App-Auswertung zeigen alle „−“-Zeilen sowie Auszahlungen an Mannschaft(en) und Abteilung in Vereinsrot.
+
+**Korrektur.** Nur komplette Abrechnungen ab Datenformat 6.0 (6.0 nur ohne sonstige Einnahmen). Laden über `/api/korrektur` (Kassierer-Passwort, Signaturprüfung). Der Browser hält das unveränderte Original (`tvb_korrektur_v64`) und schickt es beim Speichern mit; der Server prüft erneut Passwort und Signatur, erzwingt gleiche Vorgangs-ID, Datenformat 6.4, Kassenzählung und einen Grund, berechnet die Änderungsliste selbst (`aenderungen()`) und lehnt „keine Änderung“ ab. Stand = letzter Stand + 1 (Original = 1). Ablage im Versionsordner und lesbaren Ordner des Originals als `…_komplett_<Stand>.pdf/.json`; Sperrdatei `_Vorgaenge/<id>.korrektur<Stand>.lock` macht jeden Stand unveränderlich (abweichender Inhalt → 409, dann neueste JSON laden). Belegnummer bleibt; 6.1-Originale erhalten bei der Korrektur eine neue. Das JSON enthält `korrekturen[]` mit `stand`, `datum`, `grund`, `aenderungen[{feld,alt,neu}]` und `vorherSignatur`. Auf dem PDF nur „ · <Stand>“ hinter der Vorgangsnummer in der Fußzeile.
 
 ### 3.9 Verbindungstest, seit 6.3
 
@@ -457,6 +465,8 @@ Die Anwendung ist eine statische HTML-/JavaScript-Oberfläche mit Cloudflare Pag
 | `functions/api/preview.js` | Geschützte bzw. vorläufige PDF-Vorschau ohne Dropbox-Schreibvorgang |
 | `functions/api/kassierer.js` | Prüfung des Kassierer-Zugangs |
 | `functions/api/import.js` | Prüfung offener signierter JSON-Dateien |
+| `functions/api/korrektur.js` | Lädt eine komplette, signierte JSON zur Korrektur (Kassierer-Passwort); Speichern erfolgt über `submit.js` (`korrekturSpeichern`) |
+| `lib/pdf-v61.js` | Eingefrorener 6.1-PDF-Generator |
 | `functions/api/verbindungstest.js` | Verbindungstest mit Testcode „TVB“: prüft Server, Secrets, Dropbox-Anmeldung, lesenden Zugriff (`files/get_metadata`) und optional die PDF-Erzeugung; schreibt nie in Dropbox |
 | `functions/api/health.js` | Status- und Konfigurationsindikatoren ohne Secret-Werte |
 | `functions/api/dropbox/*` | Historische Einrichtungsendpunkte, aktuell deaktiviert |
@@ -646,6 +656,7 @@ Die Tabelle fasst die hier dokumentierten Entwicklungsschritte zusammen. Maßgeb
 | 6.1 | Neue Spenden-/Bareinnahmenerfassung entfällt; JSON-Laden und Neue Abrechnung zusätzlich oben; Passwortfeld für Import oben; Bezeichnung „Kassierer soll zählen“; alte Vorlagen bleiben kompatibel. |
 | 6.2 | Reines Oberflächen-Update, Datenformat bleibt 6.1: Apple-Gestaltung mit Dunkelmodus, Menü „⋯“ mit Kassierer-Sheet, ein Hauptknopf, Konfetti/Feuerwerk nach Erfolg, Feldfehler statt Popups, Lade-Kreisel, Offline-Hinweis, zentrale Versionskonstanten. |
 | 6.3 | Scheine/Münzen mit Plus-/Minus-Stepper und Teilsummen; Verbindungstest mit Vereinscode „TVB“ über `/api/verbindungstest` (Server, Konfiguration, Dropbox-Anmeldung, lesender Ablagezugriff, optional Probe-PDF) ohne jede Speicherung, mit Konfetti; 37 Tests. |
+| 6.4 | Neues Datenformat 6.4 (6.1-PDF als `pdf-v61.js` eingefroren): Belegnummer `V`+JJMMTT+`-n` serverseitig über `/Abrechnungen/_Belegnummern/<Nr>.lock` reserviert, im PDF rechts oben; Abzüge und Auszahlungen rot; Korrektur kompletter Abrechnungen (`/api/korrektur` laden, Speichern über `/api/submit` mit `korrektur`) als `…_komplett_<Stand>` mit Protokoll `korrekturen` und dezentem „· Stand“ in der Fußzeile; 41 Tests. |
 
 ## 18. Prüfungen und ihr Aussageumfang
 
@@ -729,7 +740,7 @@ Feldänderungen können kanonische Signaturdaten und die Ausgangsbasis beeinflus
 
 ### 20.4 Stellen mit Versionsabhängigkeit
 
-Seit 6.2 stehen die Versionsangaben der Oberfläche zentral am Anfang von `assets/ablauf.js`: `APP_VERSION` (nur Anzeige), `DATENFORMAT` (Version neuer Datensätze), `NEUE_FORMATE`, `ZAEHL_FORMATE`, `BEKANNTE_FORMATE` und `SAISON`. Bei einem reinen Oberflächen-Update nur `APP_VERSION` und die `?v=`-Parameter der Skripte in `index.html` erhöhen. Die Serverdateien enthalten ihre Versionslisten weiterhin einzeln.
+Seit 6.2 stehen die Versionsangaben der Oberfläche zentral am Anfang von `assets/ablauf.js`: `APP_VERSION` (nur Anzeige), `DATENFORMAT` (Version neuer Datensätze, seit 6.4 = 6.4), `NEUE_FORMATE`, `ZAEHL_FORMATE`, `BEKANNTE_FORMATE` und `SAISON`. Bei einem reinen Oberflächen-Update nur `APP_VERSION` und die `?v=`-Parameter der Skripte in `index.html` erhöhen. Die Serverdateien enthalten ihre Versionslisten weiterhin einzeln.
 
 Bei einer neuen Datensatzversion insbesondere prüfen:
 

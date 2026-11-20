@@ -172,6 +172,18 @@ details>summary svg.schloss{width:20px;height:20px;color:var(--tint)}
 #kassenAuswertung .zeile>span:first-child,#alteSummen .zeile>span:first-child{font-size:15px}
 .wertZeile.zwischen{font-weight:600}
 .wertZeile.auszahlung{color:var(--tint);font-weight:600}
+.wertZeile.abzug{color:var(--tint)}
+#korrekturBanner{margin:16px 0 0;background:var(--tintBg);color:var(--text);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;font-size:15px}
+#korrekturBanner svg{width:22px;height:22px;color:var(--tint);flex:0 0 22px}
+#korrekturBanner span{flex:1}
+#korrekturBanner button{color:var(--tint);font-weight:600;font-size:15px;min-height:36px}
+.vergleich{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;table-layout:fixed}
+.vergleich th{font-size:12px;font-weight:500;color:var(--text2);text-align:right;padding:8px 12px 4px 2px}
+.vergleich th:first-child,.vergleich td:first-child{text-align:left;padding-left:14px;width:34%}
+.vergleich td{padding:7px 12px 7px 2px;text-align:right;border-top:.5px solid var(--sep);white-space:nowrap}
+.vergleich td:first-child{white-space:normal}
+.vergleich td.plus{color:var(--gruen);font-weight:600}.vergleich td.minus{color:var(--rot);font-weight:600}
+.belegGross{font-size:22px;font-weight:700;margin:10px 0 2px;letter-spacing:.01em}
 .wertZeile.auszahlung b{font-size:17px}
 #kassenWarnung:not(:empty){margin:10px 16px 0;color:var(--rot);font-size:14px;line-height:1.4}
 .auswertungInhalt .karte{margin:4px 16px 0;background:var(--bg)}
@@ -271,12 +283,15 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <div class="trenner" role="separator"></div>
 <button type="button" role="menuitem" onclick="menueAktion(jsonLadenStarten)"><span>JSON-Abrechnung laden<small>Nur für Kassierer</small></span>
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></button>
+<button type="button" role="menuitem" onclick="menueAktion(korrekturStarten)"><span>Abrechnung korrigieren<small>Komplette JSON · nur Kassenwart</small></span>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg></button>
 <button type="button" role="menuitem" onclick="menueAktion(()=>zeigeKassiererAnmeldung())"><span>Kassierer-Bereich<small>Auswertung freigeben oder sperren</small></span>
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
 </div>
 </header>
 <div id="offlineBanner" role="status" hidden>Keine Internetverbindung – Eingaben bleiben gespeichert, Senden ist erst wieder online möglich.</div>
 <main>
+<div id="korrekturBanner" role="status" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg><span id="korrekturBannerText">Korrekturmodus</span><button type="button" onclick="zuruecksetzen()">Abbrechen</button></div>
 
 <h2 class="gruppe"><span class="nr">1</span>Hallendienst</h2>
 <input type="hidden" id="mannschaft">
@@ -364,16 +379,24 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <p class="status" id="status">Die Eingaben werden lokal auf diesem Gerät gespeichert. Die PDF-Vorschau benötigt eine Internetverbindung.</p>
 
 <h2 class="gruppe"><span class="nr">6</span>Abrechnung übermitteln</h2>
+<div id="korrekturBlock" hidden>
+<div class="karte"><textarea id="korrekturGrund" rows="2" maxlength="500" placeholder="Korrekturgrund (Pflicht, erscheint nicht auf dem Beleg)" aria-label="Korrekturgrund"></textarea></div>
+<p class="fussnote">Nur im JSON-Protokoll sichtbar, zusammen mit allen Änderungen (alt → neu).</p>
+<div class="karte" style="margin-top:16px"><table class="vergleich" id="korrekturVergleich" aria-label="Vergleich Original und Korrektur"></table></div>
+<p class="fussnote" id="korrekturHinweis">Beträge in Euro. Die korrigierte Fassung wird neben dem Original gespeichert; das Original bleibt unverändert.</p>
+</div>
+<div id="vereinscodeBlock">
 <div class="karte">
 <div class="zeile"><label for="vereinscode">Vereinscode</label><input id="vereinscode" type="password" autocomplete="off" placeholder="Erforderlich" enterkeyhint="send" data-immer></div>
 </div>
 <p class="fussnote">PDF und JSON werden automatisch erstellt und in der Dropbox des Kassenwarts gespeichert. Mit dem Code <b>TVB</b> wird nur die Verbindung getestet – dabei wird nichts gespeichert.</p>
+</div>
 <button type="button" class="knopf gefuellt" id="sendenButton" data-immer onclick="abrechnungSenden()" style="margin-top:16px"><span class="spinner" aria-hidden="true"></span><span class="knopfText">Abrechnung übermitteln</span></button>
 <p class="status" id="sendeStatus" role="status" aria-live="polite">Noch nicht übermittelt</p>
 <button type="button" class="knopf getoent" id="neuNachSenden" data-immer onclick="zuruecksetzen()" style="margin-top:14px" hidden>Neue Abrechnung beginnen</button>
 
 </main>
-<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.3</span></footer>
+<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.4</span></footer>
 
 <div id="toast" role="status" aria-live="polite" hidden><span class="punkt" aria-hidden="true"></span><span id="toastText"></span></div>
 
@@ -384,6 +407,7 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <div class="erfolgSymbol" id="erfolgSymbol" aria-hidden="true"></div>
 <h2 id="erfolgTitel">Übermittlung erfolgreich</h2>
 <p id="erfolgText">PDF und JSON sind in Dropbox bestätigt gespeichert.</p>
+<p class="belegGross" id="erfolgBeleg" hidden></p>
 <p class="vorgang" id="erfolgVorgang"></p>
 <ul class="testSchritte" id="testSchritte" hidden></ul>
 </div>
@@ -409,18 +433,19 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 </div>
 <div id="freigabeBlock" hidden>
 <div class="karte">
-<button type="button" class="aktionsZeile" onclick="jsonDateiWaehlen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Offene JSON-Datei auswählen …</button>
+<button type="button" class="aktionsZeile" onclick="jsonDateiWaehlen('offen')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Offene JSON laden – Zählung ergänzen …</button>
+<button type="button" class="aktionsZeile trennOben" onclick="jsonDateiWaehlen('korrektur')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Komplette JSON korrigieren …</button>
 <button type="button" class="aktionsZeile destruktiv trennOben" id="auswertungSperren" onclick="auswertungSperren()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Kassierer-Bereich sperren</button>
 </div>
 <p class="fussnote" id="importStatus" role="status"></p>
-<p class="fussnote">Offene JSON zuerst aus Dropbox auf dieses Gerät laden. Das Passwort wird nicht in der JSON gespeichert.</p>
+<p class="fussnote">Die JSON zuerst aus Dropbox auf dieses Gerät laden. Das Passwort wird nicht in der JSON gespeichert.</p>
 </div>
-<input id="jsonDatei" type="file" accept=".json,application/json" hidden onchange="jsonDateiLaden()" aria-label="Offene JSON auswählen">
+<input id="jsonDatei" type="file" accept=".json,application/json" hidden onchange="jsonDateiLaden()" aria-label="JSON-Abrechnung auswählen">
 </dialog>
 
-<script src="/assets/ablauf.js?v=6.3"></script>
-<script src="/assets/kasse.js?v=6.3"></script>
-<script src="/assets/feier.js?v=6.3"></script>
+<script src="/assets/ablauf.js?v=6.4"></script>
+<script src="/assets/kasse.js?v=6.4"></script>
+<script src="/assets/feier.js?v=6.4"></script>
 <script>
 const aktuelleArtikel=[
 ["Bier/Radler/Alkoholfrei – 20er Kasten",16],
@@ -524,18 +549,21 @@ addEventListener('online',onlineAnzeigen);addEventListener('offline',onlineAnzei
 const SYMBOLE={
  komplett:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path class="haken" d="m5.5 12.5 4.2 4.2 8.8-9.2"/></svg>',
  offen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+ korrektur:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
  test:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5a14 14 0 0 1 19 0M5.8 13a9 9 0 0 1 12.4 0M9.2 16.4a4 4 0 0 1 5.6 0"/><circle cx="12" cy="19.6" r="1" fill="currentColor"/></svg>'
 };
 // art: 'komplett' (Feuerwerk), 'offen' (Konfetti) oder 'test' (Konfetti, nichts gespeichert)
-function erfolgZeigen(art,id,schritte=[]){
+function erfolgZeigen(art,id,schritte=[],ergebnis={}){
  const sym=$('erfolgSymbol');
- sym.className='erfolgSymbol '+art;sym.innerHTML=SYMBOLE[art];
- $('erfolgTitel').textContent={komplett:'Abrechnung komplett',offen:'Vorläufig übermittelt',test:'Verbindungstest erfolgreich'}[art];
+ sym.className='erfolgSymbol '+(art==='korrektur'?'komplett':art);sym.innerHTML=SYMBOLE[art];
+ $('erfolgTitel').textContent={komplett:'Abrechnung komplett',offen:'Vorläufig übermittelt',test:'Verbindungstest erfolgreich',korrektur:'Korrektur gespeichert'}[art];
  $('erfolgText').textContent={
   komplett:'PDF und JSON wurden mit dem Zusatz _komplett in Dropbox gespeichert und geprüft.',
   offen:'Der vorläufige Beleg und die offene JSON sind gespeichert. Der Kassierer muss die Kassenzählung noch ergänzen. Die Abrechnung ist noch nicht komplett.',
+  korrektur:'Stand '+ergebnis.korrekturStand+' liegt als „…_komplett_'+ergebnis.korrekturStand+'“ neben dem Original. Das Original bleibt unverändert; Grund und Änderungen stehen im JSON.',
   test:'Server und Dropbox sind erreichbar. Es wurde nichts gespeichert. Für die echte Übermittlung den richtigen Vereinscode eingeben.'}[art];
  $('erfolgVorgang').textContent=art==='test'?'Testlauf – keine Abrechnung übermittelt':'Vorgang '+id;
+ $('erfolgBeleg').hidden=!ergebnis.belegnummer;$('erfolgBeleg').textContent=ergebnis.belegnummer?'Beleg-Nr. '+ergebnis.belegnummer:'';
  const liste=$('testSchritte');liste.replaceChildren();liste.hidden=!schritte.length;
  for(const s of schritte){
   const li=document.createElement('li');li.className=s.status;
@@ -550,6 +578,28 @@ function erfolgZeigen(art,id,schritte=[]){
 }
 function erfolgSchliessen(){TVBFeier.feierStoppen($('feierCanvas'));$('erfolgDialog').close();}
 $('erfolgDialog').addEventListener('close',()=>TVBFeier.feierStoppen($('feierCanvas')));
+
+/* ---------- Korrekturmodus ---------- */
+function korrekturAnzeigen(){
+ const an=!!korrekturKontext;
+ $('korrekturBanner').hidden=!an;$('korrekturBlock').hidden=!an;$('vereinscodeBlock').hidden=an;
+ if(an)$('korrekturBannerText').textContent='Korrekturmodus'+(korrekturKontext.belegnummer?' · Beleg '+korrekturKontext.belegnummer:'')+' · wird Stand '+(korrekturKontext.stand+1);
+}
+// Vorher/Nachher der wichtigsten Werte mit Differenz (z. B. Nachzahlung oder Rückforderung).
+function korrekturVergleichZeigen(neu){
+ const tab=$('korrekturVergleich');if(!korrekturKontext){tab.replaceChildren();return;}
+ const alt=korrekturKontext.original.kassenabrechnung||{};
+ const zeilen=[['Bestand nach Zählung','bestandCent'],['Ausgaben aus der Kasse','ausgabenCent'],['Wareneinsatz + Getränke','getraenkeCent'],['Einnahmen aus Verkauf','verkaufCent'],['Gewinn / Verlust','gewinnCent'],['Auszahlung Mannschaft(en)','mannschaftCent'],['Auszahlung Abteilung','abteilungCent']];
+ const zelle=(t,k='')=>{const td=document.createElement('td');td.textContent=t;if(k)td.className=k;return td;};
+ tab.replaceChildren();const kopf=document.createElement('tr');
+ for(const t of ['','Original','Neu','Differenz']){const th=document.createElement('th');th.textContent=t;kopf.append(th);}tab.append(kopf);
+ for(const [label,feld] of zeilen){
+  const a=alt[feld]??0,b=neu?neu[feld]??0:null,diff=b===null?null:b-a;
+  const tr=document.createElement('tr');
+  tr.append(zelle(label),zelle(euro(a/100).replace(/\s?€/,'')),zelle(b===null?'–':euro(b/100).replace(/\s?€/,'')),zelle(diff?((diff>0?'+':'−')+euro(Math.abs(diff)/100).replace(/\s?€/,'')):'–',diff>0?'plus':diff<0?'minus':''));
+  tab.append(tr);
+ }
+}
 
 /* ---------- Mannschaften ---------- */
 for(const id of ['team1','team2']) {
@@ -691,6 +741,7 @@ function kassenAuswertungAktualisieren(getraenke,sonstige){
    a=TVBKasse.berechneKasse(Math.round(k.bestand*100),Math.round(sonstige*100),Math.round(getraenke*100),Math.round(k.sonstigeEinnahmen*100),[teamWert('team1'),teamWert('team2')].filter(Boolean));
  }catch(error){$('zaehlSumme').textContent='–';$('kassenWarnung').textContent=error.message;return;}
  $('zaehlSumme').textContent=euro(k.bestand);
+ korrekturVergleichZeigen(a);
  if(!auswertungEntsperrt)return;
  const rows=[
  ['Kassenbestand zu Beginn (fest)',a.anfangCent],
@@ -712,7 +763,7 @@ function kassenAuswertungAktualisieren(getraenke,sonstige){
  ];
  for(const [label,value] of rows){
   const row=document.createElement('div');
-  row.className='zeile wertZeile'+(label.startsWith('Auszahlung')?' auszahlung':label.startsWith('=')?' zwischen':'');
+  row.className='zeile wertZeile'+(label.startsWith('Auszahlung')?' auszahlung':label.startsWith('=')?' zwischen':(label.startsWith('−')||label.endsWith('(je 1/2)'))?' abzug':'');
   const l=document.createElement('span');l.textContent=label;const v=document.createElement('b');v.textContent=euro(value/100);row.append(l,v);root.append(row);
  }
  const hints=[];
@@ -766,6 +817,7 @@ return {getraenke,sonstige,gesamt:getraenke+sonstige};
 function daten(){
 return {
 version:formularVersion,
+...(korrekturKontext?.belegnummer?{belegnummer:korrekturKontext.belegnummer}:{}),
 datum:$("datum").value,
 mannschaft:$("mannschaft").value,
 mannschaften:[teamWert('team1'),teamWert('team2')].filter(Boolean),
@@ -801,6 +853,8 @@ if(!d)return;
 const legacy=(storedSubmission&&!istNeuesFormat(d.version))||(!istNeuesFormat(d.version)&&Number(d.kasse?.sonstigeEinnahmen)>0);
 const pfandAlt=!istNeuesFormat(d.version)&&d.waren?.[14]?.anzahl>0;
 formularVersion=legacy||pfandAlt||istNeuesFormat(d.version)?d.version:DATENFORMAT;
+// Noch nicht gesendete 6.1-Entwürfe werden zu 6.4 (gleiche Felder, zusätzlich Belegnummer).
+if(korrekturKontext||(d.version==='6.1'&&!storedSubmission&&!importKontext))formularVersion=DATENFORMAT;
 artikel=aktuelleArtikel;
 if(legacy||pfandAlt){artikel=[...aktuelleArtikel];artikel.splice(14,0,['Pfand – Flasche',.25]);if(d.waren?.length===15)artikel=artikel.slice(0,15);}
 $("datum").value=d.datum||"";
@@ -839,13 +893,13 @@ return true;
 async function pdfErstellen(){
 if(!validieren())return;
 const record=storedSubmission;
-const d=record?.abrechnung||daten();
+const d=record?{...record.abrechnung,...(record.receipt?.belegnummer?{belegnummer:record.receipt.belegnummer}:{})}:daten();
 const id=record?.id||previewId;
 if(istNeuesFormat(d.version)&&d.kasse.modus!=='ausstehend'&&!kassiererPasswort){zeigeKassiererAnmeldung('Für die vollständige PDF-Vorschau bitte die Auswertung freigeben. Übermitteln ist auch ohne diese Vorschau möglich.','pdf');return;}
 if(navigator.onLine===false){toast('Für die PDF-Vorschau wird eine Internetverbindung benötigt.','fehler');return;}
 const button=$('pdfButton');knopfLaedt(button,true);
 try {
- const response=await fetch('/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,abrechnung:d,...schutzDaten()})});
+ const response=await fetch('/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,abrechnung:d,...schutzDaten(),...((korrekturKontext||record?.korrektur)?{korrektur:{vorschau:true},nachweisOffen:undefined}:{})})});
  if(!response.ok){const error=await response.json();throw Error(error.error||'PDF konnte nicht erstellt werden.');}
  if(!response.headers.get("Content-Type")?.startsWith("application/pdf")) throw Error("Keine gültige PDF-Antwort erhalten.");
  const blob=await response.blob();const url=URL.createObjectURL(blob);
@@ -864,7 +918,7 @@ if(storedSubmission?.state!=="sent" && !await bestaetigen('Neue Abrechnung begin
 clearTimeout(saveTimer);
 localStorage.removeItem(sendKey);
 localStorage.removeItem("tvb_pending_submission_id");
-storedSubmission=null;importKontext=null;localStorage.removeItem(importKey);formularVersion=DATENFORMAT;artikel=aktuelleArtikel;auswertungEntsperrt=false;kassiererPasswort='';$('auswertungDetails').open=false;kassiererSchliessen();sheetZustand();$('authStatus').textContent='Die Auswertung wird erst nach Passwortprüfung angezeigt.';$('importStatus').textContent='';
+storedSubmission=null;importKontext=null;localStorage.removeItem(importKey);korrekturKontext=null;localStorage.removeItem(korrekturKey);$('korrekturGrund').value='';formularVersion=DATENFORMAT;artikel=aktuelleArtikel;auswertungEntsperrt=false;kassiererPasswort='';$('auswertungDetails').open=false;kassiererSchliessen();sheetZustand();$('authStatus').textContent='Die Auswertung wird erst nach Passwortprüfung angezeigt.';$('importStatus').textContent='';
 previewId=crypto.randomUUID();
 lockForm(false);fehlerLoeschen();
 $("sendenButton").disabled=false;
@@ -879,7 +933,7 @@ teamsLaden({});
 $("person").value="";
 $("quittungen").checked=false;
 $("bemerkung").value="";
-kasseLaden();$('zaehlVerantwortung').value='';zustaendigkeitAnzeigen();
+kasseLaden();$('zaehlVerantwortung').value='';zustaendigkeitAnzeigen();korrekturAnzeigen();
 renderWaren();renderAusgaben();berechnen();
 scrollTo({top:0,behavior:'smooth'});
 toast('Neue Abrechnung begonnen.','ok');
@@ -889,7 +943,7 @@ $(id).addEventListener("input",speichern);
 $(id).addEventListener("change",speichern);
 });
 $("datum").value=new Date().toLocaleDateString("en-CA");
-laden();renderWaren();renderAusgaben();berechnen();lockForm(false);
+laden();renderWaren();renderAusgaben();berechnen();lockForm(false);korrekturAnzeigen();
 
 function lockForm(locked) {
   document.querySelectorAll("main input,main select,main textarea,main button").forEach(el=>{
@@ -905,7 +959,8 @@ function restoreSubmission(record) {
   laden(); renderWaren(); renderAusgaben(); berechnen(); lockForm(true);
   $("sendenButton").disabled=record.state==="sent";
   sendeKnopf(record.state==="sent" ? "Erfolgreich übermittelt" : "Dieselbe Abrechnung erneut übermitteln");
-  $("sendeStatus").textContent=(record.state==="sent" ? "PDF und JSON bestätigt. Vorgang: " : "Übermittlung offen. Vorgang: ")+record.id;
+  $("sendeStatus").textContent=(record.state==="sent" ? "PDF und JSON bestätigt."+(record.receipt?.belegnummer?" Beleg-Nr. "+record.receipt.belegnummer+".":"")+" Vorgang: " : "Übermittlung offen. Vorgang: ")+record.id;
+  if(record.korrektur)sendeKnopf(record.state==="sent"?"Korrektur gespeichert":"Dieselbe Korrektur erneut speichern");
   $('neuNachSenden').hidden=record.state!=="sent";
 }
 try {
@@ -980,15 +1035,20 @@ async function sendSubmission() {
     }
     if(!record && !validieren()) return;
     const code=$("vereinscode").value.trim();
+    const korrektur=record?record.korrektur:(korrekturKontext?{original:korrekturKontext.original,grund:$('korrekturGrund').value.trim(),datum:korrekturKontext.datum}:null);
+    if(korrektur){
+      if(!kassiererPasswort){zeigeKassiererAnmeldung('Zum Speichern der Korrektur bitte das Kassierer-Passwort eingeben.','abschluss');return;}
+      if(!korrektur.grund)return feldFehler($('korrekturGrund'),'Bitte kurz den Korrekturgrund angeben (erscheint nicht auf dem Beleg).');
+    }
     const sendingData=record?.abrechnung||daten();
     const imported=istNeuesFormat(sendingData.version)&&sendingData.kassenVerantwortung==='kassierer'&&sendingData.kasse.modus!=='ausstehend';
     if(imported&&!kassiererPasswort){zeigeKassiererAnmeldung('Zum Abschließen der geladenen Abrechnung bitte das Kassierer-Passwort erneut eingeben.','abschluss');return;}
-    if(!imported&&!code) {feldFehler($('vereinscode'),'Bitte den Vereinscode eingeben.');return;}
+    if(!korrektur&&!imported&&!code) {feldFehler($('vereinscode'),'Bitte den Vereinscode eingeben.');return;}
     if(navigator.onLine===false) {
       status.textContent="Keine Internetverbindung. Die Eingaben bleiben gespeichert – bitte senden, sobald das Gerät wieder online ist.";
       toast('Keine Internetverbindung.','fehler');return;
     }
-    if(!record) record={id:previewId,abrechnung:daten(),state:"pending",attempts:0};
+    if(!record) record={id:previewId,abrechnung:daten(),state:"pending",attempts:0,...(korrektur?{korrektur}:{})};
     record.attempts=(record.attempts||0)+1;
     // Vor jedem Netzwerkzugriff sichern; bei Speicherfehler wird nichts gesendet.
     localStorage.setItem(sendKey,JSON.stringify(record));
@@ -999,7 +1059,7 @@ async function sendSubmission() {
     try {
       response=await fetch("/api/submit",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({id:record.id,vereinscode:code,abrechnung:record.abrechnung,...schutzDaten()}),
+        body:JSON.stringify({id:record.id,vereinscode:record.korrektur?undefined:code,abrechnung:record.abrechnung,...schutzDaten(),...(record.korrektur?{korrektur:record.korrektur,nachweisOffen:undefined}:{})}),
         signal:AbortSignal.timeout(120000)
       });
       const result=await response.json();
@@ -1011,14 +1071,18 @@ async function sendSubmission() {
         throw Error(result.error||"Übermittlung nicht bestätigt.");
       }
       if(result.id!==record.id || !BEKANNTE_FORMATE.includes(result.version) || result.status!=="vollständig" ||
-         !result.dateien?.json?.hash || !result.dateien?.pdf?.hash) throw Error("Bestätigung für PDF und JSON fehlt.");
+         !result.dateien?.json?.hash || !result.dateien?.pdf?.hash || (record.korrektur&&!result.korrekturStand)) throw Error("Bestätigung für PDF und JSON fehlt.");
       record.state="sent"; record.receipt=result;
       localStorage.setItem(sendKey,JSON.stringify(record));
       restoreSubmission(record);
       $("vereinscode").value="";
       const offen=result.abrechnungsstatus==='offen';
-      status.textContent=(offen?'Vorläufiger Beleg und offene JSON erfolgreich übermittelt. Der Kassierer soll noch zählen. Vorgang: ':'Komplette Abrechnung: PDF und JSON erfolgreich in Dropbox bestätigt. Vorgang: ')+record.id;
-      erfolgZeigen(offen?'offen':'komplett',record.id);
+      if(record.korrektur){
+        status.textContent='Korrektur als Stand '+result.korrekturStand+' gespeichert. Beleg-Nr. '+result.belegnummer+'. Vorgang: '+record.id;
+        erfolgZeigen('korrektur',record.id,[],result);return;
+      }
+      status.textContent=(result.belegnummer?'Beleg-Nr. '+result.belegnummer+'. ':'')+(offen?'Vorläufiger Beleg und offene JSON erfolgreich übermittelt. Der Kassierer soll noch zählen. Vorgang: ':'Komplette Abrechnung: PDF und JSON erfolgreich in Dropbox bestätigt. Vorgang: ')+record.id;
+      erfolgZeigen(offen?'offen':'komplett',record.id,[],result);
     } catch(error) {
       status.textContent="Nicht als erfolgreich bestätigt: "+error.message+
         (storedSubmission ? " Bitte dieselbe Abrechnung erneut übermitteln. Vorgang: "+record.id : " Bitte Eingaben korrigieren.");
