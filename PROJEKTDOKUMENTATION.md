@@ -1,7 +1,7 @@
 # TVB Hallenverkauf – vollständige Projekt- und Übergabedokumentation
 
 **Dokumentationsstand:** 12. November 2026  
-**Zuletzt hier erstellte Anwendungsversion:** 6.4, Datenformat 6.4, Paketversion `6.4.0`  
+**Zuletzt hier erstellte Anwendungsversion:** 6.4.1, Datenformat 6.4, Paketversion `6.4.1`  
 **Verein:** Turnverein Birkenfeld · Abteilung Handball  
 **Saison:** 2026/2027
 
@@ -657,6 +657,7 @@ Die Tabelle fasst die hier dokumentierten Entwicklungsschritte zusammen. Maßgeb
 | 6.2 | Reines Oberflächen-Update, Datenformat bleibt 6.1: Apple-Gestaltung mit Dunkelmodus, Menü „⋯“ mit Kassierer-Sheet, ein Hauptknopf, Konfetti/Feuerwerk nach Erfolg, Feldfehler statt Popups, Lade-Kreisel, Offline-Hinweis, zentrale Versionskonstanten. |
 | 6.3 | Scheine/Münzen mit Plus-/Minus-Stepper und Teilsummen; Verbindungstest mit Vereinscode „TVB“ über `/api/verbindungstest` (Server, Konfiguration, Dropbox-Anmeldung, lesender Ablagezugriff, optional Probe-PDF) ohne jede Speicherung, mit Konfetti; 37 Tests. |
 | 6.4 | Neues Datenformat 6.4 (6.1-PDF als `pdf-v61.js` eingefroren): Belegnummer `V`+JJMMTT+`-n` serverseitig über `/Abrechnungen/_Belegnummern/<Nr>.lock` reserviert, im PDF rechts oben; Abzüge und Auszahlungen rot; Korrektur kompletter Abrechnungen (`/api/korrektur` laden, Speichern über `/api/submit` mit `korrektur`) als `…_komplett_<Stand>` mit Protokoll `korrekturen` und dezentem „· Stand“ in der Fußzeile; 41 Tests. |
+| 6.4.1 | Fehlerbehebung: `files/upload`-Konflikte kommen als `UploadWriteFailed` (`error.reason[".tag"]==="conflict"`), nicht als `error.path`. Dadurch scheiterte ab 6.4.0 jede zweite Abrechnung eines Tages an der Belegnummer-Reservierung (und schon vorher die Ordnerreservierung bei gleichem Datum und gleicher Mannschaft). Test-Dropbox liefert jetzt das echte Antwortformat; Fehlermeldung nennt die Dropbox-Kennung; `path_lower` wird NFC-normalisiert verglichen. |
 
 ## 18. Prüfungen und ihr Aussageumfang
 

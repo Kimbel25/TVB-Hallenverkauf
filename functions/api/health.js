@@ -10,7 +10,7 @@ export function onRequestGet({ env }) {
 
   return Response.json({
     app: "TVB Hallenverkauf",
-    version: "6.4",
+    version: "6.4.1",
     datenformat: "6.4",
     server: "online",
     dropbox: {

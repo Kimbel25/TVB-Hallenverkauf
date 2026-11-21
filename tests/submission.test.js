@@ -36,7 +36,7 @@ class FakeDropbox {
     const bytes=new Uint8Array(options.body);
     assert.equal(arg.content_hash,await contentHash(bytes));
     const old=this.files.get(arg.path);
-    if(old && !Buffer.from(old).equals(bytes)) return jsonResponse({error:{'.tag':'path',path:{'.tag':'conflict'}}},409);
+    if(old && !Buffer.from(old).equals(bytes)) return jsonResponse({error_summary:'path/conflict/file/..',error:{'.tag':'path',reason:{'.tag':'conflict',conflict:{'.tag':'file'}},upload_session_id:'pid_upload_session:test'}},409);
     this.files.set(arg.path,bytes);
     if(this.loseReply) {this.loseReply=false;throw Error('simulated lost acknowledgement');}
     return jsonResponse({content_hash:this.corrupt?'wrong':arg.content_hash,size:bytes.length,rev:'1',path_lower:arg.path.toLowerCase()});

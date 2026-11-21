@@ -1,4 +1,4 @@
-# TVB Hallenverkauf – Version 6.4
+# TVB Hallenverkauf – Version 6.4.1
 
 Turnverein Birkenfeld · Abteilung Handball · Saison 2026/2027
 
@@ -20,7 +20,7 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
 
 ## Manuell aktualisieren
 
-1. TVB-Hallenverkauf-V6.4.zip entpacken.
+1. TVB-Hallenverkauf-V6.4.1.zip entpacken.
 2. Den gesamten Inhalt des entpackten Ordners im GitHub-Repository
    Kimbel25/TVB-Hallenverkauf auf oberster Ebene hochladen. Alle mitgelieferten
    Dateien ersetzen bzw. hinzufügen und gemeinsam committen. Nicht die ZIP oder
@@ -32,6 +32,17 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
    für den neuen Ablauf „Neue Abrechnung“ wählen.
 5. Beide nachfolgenden Abläufe mit Testdaten prüfen, einschließlich PDF und JSON
    in Dropbox. Das Paket wurde lokal geprüft; die echte Veröffentlichung erfolgt manuell.
+
+## Fehlerbehebung 6.4.1
+
+Ab der zweiten Abrechnung eines Tages meldete 6.4.0 „Datei in Dropbox nicht bestätigt“.
+Ursache: Dropbox meldet beim Hochladen einer bereits vorhandenen Datei den Konflikt in
+einem anderen Antwortformat (error.reason statt error.path). Die App erkannte den Konflikt
+bei der Belegnummer-Reservierung (V…-1 bereits vergeben) deshalb nicht und brach ab, statt
+die nächste Nummer zu nehmen. Es wurde dabei nichts Unvollständiges abgelegt.
+Nach dem Update in der betroffenen App einfach „Dieselbe Abrechnung erneut übermitteln“
+tippen – sie erhält dann die nächste freie Belegnummer. Fehlermeldungen enthalten jetzt
+zusätzlich die Dropbox-Fehlerkennung. Datenformat bleibt 6.4.
 
 ## Neu in Version 6.4 (Datenformat 6.4)
 
