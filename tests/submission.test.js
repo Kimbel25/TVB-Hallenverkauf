@@ -449,3 +449,26 @@ test('Korrektur einer 6.1-Abrechnung bleibt im V6_1-Ordner und erhält eine Bele
  const offenJson=JSON.parse(new TextDecoder().decode([...fake.files.entries()].find(([p])=>p.includes('/V6_4/')&&p.endsWith('.json')&&!p.includes('_Vorgaenge'))[1]));
  assert.equal((await korrekturLaden(offenJson)).status,400);
 }));
+
+// ---------- Version 6.5: Vereinscode-Meldung, Bearbeiten als neuer Vorgang ----------
+test('falscher Vereinscode wird eindeutig gemeldet, ohne Dropbox-Zugriff',async()=>withDropbox(async fake=>{
+ const input=f64('00000000-0000-4000-8000-000000000651');input.vereinscode='falsch';
+ const r=await send(input,{env:cashAuth});assert.equal(r.status,403);assert.equal(r.data.code,'vereinscode');assert.match(r.data.error,/Vereinscode ist falsch/);
+ assert.equal(fake.files.size,0);assert.equal(fake.folders.size,0);
+ const pw=await admin({kassiererPasswort:'nein'});assert.equal(pw.status,403);
+}));
+test('bearbeitete Abrechnung wird neuer Vorgang mit Verweis auf den alten',async()=>withDropbox(async fake=>{
+ const alt=f64('00000000-0000-4000-8000-000000000652');const r1=await send(alt,{env:cashAuth});assert.equal(r1.data.belegnummer,'V261115-1');
+ const neu=f64('00000000-0000-4000-8000-000000000653',{bestand:410});neu.abrechnung.ersetzt={id:alt.id,belegnummer:'V261115-1'};
+ const r2=await send(neu,{env:cashAuth});assert.equal(r2.status,200);assert.equal(r2.data.belegnummer,'V261115-2');
+ const json=JSON.parse(new TextDecoder().decode([...fake.files.entries()].find(([p])=>p.endsWith('_komplett.json')&&p.includes('(2)'))[1]));
+ assert.deepEqual(json.ersetzt,{id:alt.id,belegnummer:'V261115-1'});
+ const selbst=f64('00000000-0000-4000-8000-000000000654');selbst.abrechnung.ersetzt={id:selbst.id};assert.equal((await send(selbst,{env:cashAuth})).status,400);
+ const offen=f64('00000000-0000-4000-8000-000000000655',{offen:true});offen.abrechnung.ersetzt={id:alt.id};
+ assert.equal((await send(offen,{env:cashAuth})).status,200);
+ const openJson=JSON.parse(new TextDecoder().decode([...fake.files.entries()].find(([p])=>p.includes('(3)')&&p.endsWith('.json')&&!p.includes('_komplett'))[1]));
+ const loaded=await admin({kassiererPasswort:'unit-cashier',beleg:openJson},true);assert.equal(loaded.status,200);
+ const fertig=await send({id:offen.id,abrechnung:{...loaded.data.abrechnung,kasse:{modus:'betrag',bestand:380}},kassiererPasswort:'unit-cashier',nachweisOffen:loaded.data.nachweisOffen},{env:cashAuth});
+ assert.equal(fertig.status,200);
+ await writeFile('tmp/pdfs/v65-ersetzt.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett.pdf')&&p.includes('(2)'))[1]);
+}));

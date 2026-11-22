@@ -45,7 +45,7 @@ export async function handle({request,env},preview=false) {
     if(!preview&&input.korrektur)return await korrekturSpeichern(input,data,request,env);
     if(kassiererAbschluss || (preview&&neuesFormat&&data.abschlussstatus==='komplett'))await kassiererPruefen(input.kassiererPasswort,env);
     if(kassiererAbschluss && !await signaturGueltig(offeneBasis(data),input.nachweisOffen,env))throw new PublicError('Die geladene Vorlage ist verändert oder nicht gültig. Bitte die originale offene JSON laden.',400);
-    if(!preview && !kassiererAbschluss && !await sameSecret(input?.vereinscode,env.TVB_VEREINSCODE)) throw new PublicError('Vereinscode ungültig.',403);
+    if(!preview && !kassiererAbschluss && !await sameSecret(input?.vereinscode,env.TVB_VEREINSCODE)) throw new PublicError('Der Vereinscode ist falsch.',403,'vereinscode');
     let dropbox;
     if(data.version==='6.4'&&!preview){
       // Belegnummer vor PDF und Signatur festlegen. Beim Kassierer-Abschluss stammt sie aus der signierten
@@ -91,7 +91,7 @@ export async function handle({request,env},preview=false) {
     return reply({ok:true, version:data.version, id:data.id, status:'vollständig', ...(neuesFormat?{abrechnungsstatus:data.abschlussstatus}:{}), ...(data.belegnummer?{belegnummer:data.belegnummer}:{}), dateien:{json:jsonFile,pdf:pdfFile}});
   } catch(error) {
     // Keine Zugangsdaten, Nutzdaten oder Dropbox-Antworten in Logs/Fehlermeldungen.
-    if(error instanceof PublicError) return reply({ok:false,error:error.message},error.status);
+    if(error instanceof PublicError) return reply({ok:false,error:error.message,...(error.code?{code:error.code}:{})},error.status);
     return reply({ok:false,error:'Übermittlung nicht bestätigt. Bitte dieselbe Abrechnung erneut übermitteln.'},503);
   }
 }
@@ -100,7 +100,7 @@ export const onRequestPost = context => handle(context);
 
 export async function kassiererPruefen(passwort,env){
  if(!env.TVB_KASSIERER_PASSWORT)throw new PublicError('Das Kassierer-Passwort ist am Server noch nicht eingerichtet.',503);
- if(!await sameSecret(passwort,env.TVB_KASSIERER_PASSWORT))throw new PublicError('Kassierer-Passwort ungültig.',403);
+ if(!await sameSecret(passwort,env.TVB_KASSIERER_PASSWORT))throw new PublicError('Das Kassierer-Passwort ist falsch.',403,'passwort');
 }
 export async function kassiererEndpoint(context,importieren=false,korrektur=false){
  try{
@@ -169,6 +169,7 @@ async function korrekturSpeichern(input,data,request,env){
   const bisher=original.korrekturen||[];
   const stand=(bisher.length?bisher[bisher.length-1].stand:1)+1;
   const dropbox=new Dropbox(env);await dropbox.connect();
+  delete data.ersetzt;if(original.ersetzt)data.ersetzt=original.ersetzt;
   data.belegnummer=original.belegnummer||await belegnummerReservieren(dropbox,original);
   data.korrekturen=[...bisher,{stand,datum:k.datum,grund:k.grund.normalize('NFC').trim().slice(0,500),aenderungen:liste,vorherSignatur:raw.pruefung.signatur}];
   // Erneut durch die Prüfung schicken, damit das gespeicherte JSON exakt dem späteren Ladeergebnis entspricht.

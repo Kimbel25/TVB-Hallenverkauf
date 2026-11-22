@@ -1,6 +1,6 @@
 // Zentrale Versionsangaben. Die App-Version ist nur Anzeige; das Datenformat bestimmt
 // Server-Prüfung, PDF-Layout und Ablageordner und bleibt bei reinen Oberflächen-Updates gleich.
-const APP_VERSION='6.4.1';
+const APP_VERSION='6.5';
 const DATENFORMAT='6.4';
 const NEUE_FORMATE=['6.0','6.1','6.4'];
 const ZAEHL_FORMATE=['5.0',...NEUE_FORMATE];

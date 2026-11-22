@@ -393,10 +393,11 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 </div>
 <button type="button" class="knopf gefuellt" id="sendenButton" data-immer onclick="abrechnungSenden()" style="margin-top:16px"><span class="spinner" aria-hidden="true"></span><span class="knopfText">Abrechnung übermitteln</span></button>
 <p class="status" id="sendeStatus" role="status" aria-live="polite">Noch nicht übermittelt</p>
-<button type="button" class="knopf getoent" id="neuNachSenden" data-immer onclick="zuruecksetzen()" style="margin-top:14px" hidden>Neue Abrechnung beginnen</button>
+<button type="button" class="knopf getoent" id="bearbeitenButton" data-immer onclick="abrechnungBearbeiten()" style="margin-top:14px" hidden>Abrechnung bearbeiten</button>
+<button type="button" class="knopf getoent" id="neuNachSenden" data-immer onclick="zuruecksetzen()" style="margin-top:10px" hidden>Neue Abrechnung beginnen</button>
 
 </main>
-<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.4.1</span></footer>
+<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.5</span></footer>
 
 <div id="toast" role="status" aria-live="polite" hidden><span class="punkt" aria-hidden="true"></span><span id="toastText"></span></div>
 
@@ -443,9 +444,9 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <input id="jsonDatei" type="file" accept=".json,application/json" hidden onchange="jsonDateiLaden()" aria-label="JSON-Abrechnung auswählen">
 </dialog>
 
-<script src="/assets/ablauf.js?v=6.4"></script>
-<script src="/assets/kasse.js?v=6.4"></script>
-<script src="/assets/feier.js?v=6.4"></script>
+<script src="/assets/ablauf.js?v=6.5"></script>
+<script src="/assets/kasse.js?v=6.5"></script>
+<script src="/assets/feier.js?v=6.5"></script>
 <script>
 const aktuelleArtikel=[
 ["Bier/Radler/Alkoholfrei – 20er Kasten",16],
@@ -818,6 +819,7 @@ function daten(){
 return {
 version:formularVersion,
 ...(korrekturKontext?.belegnummer?{belegnummer:korrekturKontext.belegnummer}:{}),
+...(ersetztKontext&&!korrekturKontext&&formularVersion===DATENFORMAT?{ersetzt:{id:ersetztKontext.id,belegnummer:ersetztKontext.belegnummer||''}}:{}),
 datum:$("datum").value,
 mannschaft:$("mannschaft").value,
 mannschaften:[teamWert('team1'),teamWert('team2')].filter(Boolean),
@@ -909,22 +911,55 @@ try {
  link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }catch(error){toast(error.message,'fehler');}finally{knopfLaedt(button,false);}
 }
-async function zuruecksetzen(){
-if(sending || (storedSubmission && storedSubmission.state!=="sent")){
-toast("Die Übermittlung ist noch offen. Bitte mit derselben Vorgangsnummer erneut senden oder den Kassenwart kontaktieren.",'fehler');return;
+// Nach dem Senden (bestätigt oder nicht) kann die Abrechnung wieder bearbeitet werden.
+// Sie wird dann als NEUER Vorgang mit neuer Vorgangsnummer gesendet; der alte bleibt, wie er ist.
+const ersetztKey='tvb_ersetzt_v65';
+let ersetztKontext=null;
+try{const c=JSON.parse(localStorage.getItem(ersetztKey)||'null');if(c&&typeof c.id==='string')ersetztKontext=c;}catch{}
+function nachSendenKnoepfe(){
+ const r=storedSubmission;
+ $('neuNachSenden').hidden=!r||sending;
+ // Bei geladener offener Vorlage oder Korrektur ist der Vorgang fest verknüpft – dort nur „Neue Abrechnung“.
+ $('bearbeitenButton').hidden=!r||sending||!!importKontext||!!korrekturKontext||!!r.korrektur;
 }
+async function abrechnungBearbeiten(){
+ const alt=storedSubmission;if(sending||!alt)return;
+ const nr=alt.receipt?.belegnummer;
+ const text=alt.state==='sent'
+  ?'Diese Abrechnung ist bereits gespeichert'+(nr?' (Beleg '+nr+')':'')+'. Nach dem Ändern wird sie als neuer Vorgang mit neuer Belegnummer übermittelt. Die bisherige bleibt in Dropbox; die neue verweist auf sie.'
+  :'Die letzte Übermittlung wurde nicht bestätigt. Nach dem Ändern wird die Abrechnung als neuer Vorgang mit neuer Vorgangsnummer gesendet. Falls die alte doch angekommen ist, verweist die neue auf sie.';
+ if(!await bestaetigen('Abrechnung bearbeiten?',text,'Bearbeiten'))return;
+ ersetztKontext={id:alt.id,belegnummer:nr||''};
+ localStorage.setItem(ersetztKey,JSON.stringify(ersetztKontext));
+ localStorage.setItem(key,JSON.stringify(alt.abrechnung));
+ localStorage.removeItem(sendKey);
+ storedSubmission=null;previewId=crypto.randomUUID();
+ laden();renderWaren();renderAusgaben();berechnen();lockForm(false);fehlerLoeschen();
+ $("sendenButton").disabled=false;sendeKnopf("Abrechnung übermitteln");
+ $("sendeStatus").textContent="Bearbeitung: Beim Senden entsteht ein neuer Vorgang"+(nr?" (ersetzt Beleg "+nr+")":"")+".";
+ nachSendenKnoepfe();
+ toast('Abrechnung kann wieder bearbeitet werden.','ok');
+ scrollTo({top:0,behavior:'smooth'});
+}
+async function zuruecksetzen(){
+if(sending){toast("Bitte warten, die Übermittlung läuft noch.",'fehler');return;}
 // Nach bestätigter Übermittlung liegen die Daten sicher in Dropbox – dann ohne Rückfrage.
-if(storedSubmission?.state!=="sent" && !await bestaetigen('Neue Abrechnung beginnen?','Alle Eingaben auf diesem Gerät werden gelöscht.','Löschen',true))return;
+if(storedSubmission?.state!=="sent"){
+ const unklar=storedSubmission&&storedSubmission.state!=="sent";
+ if(!await bestaetigen('Neue Abrechnung beginnen?',unklar
+  ?'Die letzte Übermittlung wurde nicht bestätigt. Falls sie doch in Dropbox angekommen ist, bleibt sie dort bestehen. Alle Eingaben auf diesem Gerät werden gelöscht.'
+  :'Alle Eingaben auf diesem Gerät werden gelöscht.','Löschen',true))return;
+}
 clearTimeout(saveTimer);
 localStorage.removeItem(sendKey);
 localStorage.removeItem("tvb_pending_submission_id");
-storedSubmission=null;importKontext=null;localStorage.removeItem(importKey);korrekturKontext=null;localStorage.removeItem(korrekturKey);$('korrekturGrund').value='';formularVersion=DATENFORMAT;artikel=aktuelleArtikel;auswertungEntsperrt=false;kassiererPasswort='';$('auswertungDetails').open=false;kassiererSchliessen();sheetZustand();$('authStatus').textContent='Die Auswertung wird erst nach Passwortprüfung angezeigt.';$('importStatus').textContent='';
+storedSubmission=null;importKontext=null;localStorage.removeItem(importKey);ersetztKontext=null;localStorage.removeItem(ersetztKey);korrekturKontext=null;localStorage.removeItem(korrekturKey);$('korrekturGrund').value='';formularVersion=DATENFORMAT;artikel=aktuelleArtikel;auswertungEntsperrt=false;kassiererPasswort='';$('auswertungDetails').open=false;kassiererSchliessen();sheetZustand();$('authStatus').textContent='Die Auswertung wird erst nach Passwortprüfung angezeigt.';$('importStatus').textContent='';
 previewId=crypto.randomUUID();
 lockForm(false);fehlerLoeschen();
 $("sendenButton").disabled=false;
 sendeKnopf("Abrechnung übermitteln");
 $("sendeStatus").textContent="Noch nicht übermittelt";
-$('neuNachSenden').hidden=true;
+nachSendenKnoepfe();
 localStorage.removeItem(key);
 mengen=Array(artikel.length).fill(0);
 ausgaben=[];
@@ -961,7 +996,7 @@ function restoreSubmission(record) {
   sendeKnopf(record.state==="sent" ? "Erfolgreich übermittelt" : "Dieselbe Abrechnung erneut übermitteln");
   $("sendeStatus").textContent=(record.state==="sent" ? "PDF und JSON bestätigt."+(record.receipt?.belegnummer?" Beleg-Nr. "+record.receipt.belegnummer+".":"")+" Vorgang: " : "Übermittlung offen. Vorgang: ")+record.id;
   if(record.korrektur)sendeKnopf(record.state==="sent"?"Korrektur gespeichert":"Dieselbe Korrektur erneut speichern");
-  $('neuNachSenden').hidden=record.state!=="sent";
+  nachSendenKnoepfe();
 }
 try {
   const record=JSON.parse(localStorage.getItem(sendKey)||"null");
@@ -988,7 +1023,7 @@ async function abrechnungSenden() {
       if(!lock) {$("sendeStatus").textContent="In einem anderen Tab wird gerade übermittelt. Bitte dort fortfahren.";return;}
       await sendSubmission();
     });
-  } finally {sending=false;}
+  } finally {sending=false;nachSendenKnoepfe();}
 }
 // Vereinscode „TVB“ (genau so geschrieben): nur Verbindungstest, es wird nichts gespeichert
 // und kein Übermittlungsversuch angelegt.
@@ -1065,9 +1100,18 @@ async function sendSubmission() {
       const result=await response.json();
       if(!response.ok || !result.ok) {
         // Ein erster Validierungsfehler entsteht vor allen Dropbox-Schreibvorgängen.
-        if(response.status===400 && record.attempts===1) {
-          localStorage.removeItem(sendKey); storedSubmission=null; lockForm(false);
+        // Falscher Vereinscode bzw. falsches Passwort wird vor jedem Dropbox-Zugriff erkannt.
+        const zugang=result.code==='vereinscode'||result.code==='passwort';
+        if((response.status===400||zugang) && record.attempts===1) {
+          localStorage.removeItem(sendKey); storedSubmission=null; lockForm(false); nachSendenKnoepfe();
         }
+        if(result.code==='vereinscode'){
+          status.textContent='Nicht übermittelt: Der Vereinscode ist falsch. Bitte prüfen (Groß- und Kleinschreibung beachten) und erneut senden.';
+          button.disabled=false; sendeKnopf(storedSubmission?"Erneut übermitteln":"Abrechnung übermitteln");
+          feldFehler($('vereinscode'),'Der Vereinscode ist falsch eingegeben. Bitte prüfen – auf Groß- und Kleinschreibung achten.');
+          $('vereinscode').select?.();return;
+        }
+        if(result.code==='passwort'){kassiererPasswort='';auswertungEntsperrt=false;}
         throw Error(result.error||"Übermittlung nicht bestätigt.");
       }
       if(result.id!==record.id || !BEKANNTE_FORMATE.includes(result.version) || result.status!=="vollständig" ||
@@ -1085,8 +1129,9 @@ async function sendSubmission() {
       erfolgZeigen(offen?'offen':'komplett',record.id,[],result);
     } catch(error) {
       status.textContent="Nicht als erfolgreich bestätigt: "+error.message+
-        (storedSubmission ? " Bitte dieselbe Abrechnung erneut übermitteln. Vorgang: "+record.id : " Bitte Eingaben korrigieren.");
-      button.disabled=false; sendeKnopf("Erneut übermitteln");
+        (storedSubmission ? " Bitte dieselbe Abrechnung erneut übermitteln oder über „Abrechnung bearbeiten“ ändern. Vorgang: "+record.id : " Bitte Eingaben korrigieren.");
+      button.disabled=false; sendeKnopf(storedSubmission?"Erneut übermitteln":"Abrechnung übermitteln");
+      nachSendenKnoepfe();
       toast('Übermittlung nicht bestätigt.','fehler');
     }
   } catch {

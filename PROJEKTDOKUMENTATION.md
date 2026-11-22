@@ -1,7 +1,7 @@
 # TVB Hallenverkauf – vollständige Projekt- und Übergabedokumentation
 
 **Dokumentationsstand:** 12. November 2026  
-**Zuletzt hier erstellte Anwendungsversion:** 6.4.1, Datenformat 6.4, Paketversion `6.4.1`  
+**Zuletzt hier erstellte Anwendungsversion:** 6.5, Datenformat 6.4, Paketversion `6.5.0`  
 **Verein:** Turnverein Birkenfeld · Abteilung Handball  
 **Saison:** 2026/2027
 
@@ -496,6 +496,8 @@ Nur die gezielt kopierten Dateien werden als statische Webseite veröffentlicht.
 | `tvb_hallenverkauf_v4_basis` | Aktueller Entwurf |
 | `tvb_submission_v41` | Festgeschriebener Übermittlungsversuch mit Status und Daten |
 | `tvb_kassierer_import_v6` | Importkontext mit Vorgangsnummer und Nachweis der offenen Vorlage |
+| `tvb_korrektur_v64` | Korrekturmodus: geladenes Original, Stand, Belegnummer (seit 6.4) |
+| `tvb_ersetzt_v65` | Verweis auf den bearbeiteten früheren Vorgang (seit 6.5) |
 | `tvb_pending_submission_id` | Historischer Schlüssel, den der neue Ablauf noch berücksichtigt |
 
 Die alten Versionsnummern in den Schlüsseln sind absichtlich nicht fortlaufend umbenannt worden, damit vorhandene Entwürfe/Übermittlungen nicht verloren gehen. Sie zeigen nicht die aktuell veröffentlichte Version an.
@@ -658,6 +660,7 @@ Die Tabelle fasst die hier dokumentierten Entwicklungsschritte zusammen. Maßgeb
 | 6.3 | Scheine/Münzen mit Plus-/Minus-Stepper und Teilsummen; Verbindungstest mit Vereinscode „TVB“ über `/api/verbindungstest` (Server, Konfiguration, Dropbox-Anmeldung, lesender Ablagezugriff, optional Probe-PDF) ohne jede Speicherung, mit Konfetti; 37 Tests. |
 | 6.4 | Neues Datenformat 6.4 (6.1-PDF als `pdf-v61.js` eingefroren): Belegnummer `V`+JJMMTT+`-n` serverseitig über `/Abrechnungen/_Belegnummern/<Nr>.lock` reserviert, im PDF rechts oben; Abzüge und Auszahlungen rot; Korrektur kompletter Abrechnungen (`/api/korrektur` laden, Speichern über `/api/submit` mit `korrektur`) als `…_komplett_<Stand>` mit Protokoll `korrekturen` und dezentem „· Stand“ in der Fußzeile; 41 Tests. |
 | 6.4.1 | Fehlerbehebung: `files/upload`-Konflikte kommen als `UploadWriteFailed` (`error.reason[".tag"]==="conflict"`), nicht als `error.path`. Dadurch scheiterte ab 6.4.0 jede zweite Abrechnung eines Tages an der Belegnummer-Reservierung (und schon vorher die Ordnerreservierung bei gleichem Datum und gleicher Mannschaft). Test-Dropbox liefert jetzt das echte Antwortformat; Fehlermeldung nennt die Dropbox-Kennung; `path_lower` wird NFC-normalisiert verglichen. |
+| 6.5 | „Abrechnung bearbeiten“ nach fehlgeschlagener oder bestätigter Übermittlung → neuer Vorgang (neue ID/Belegnummer) mit optionalem Feld `ersetzt {id, belegnummer?}` im 6.4-Datensatz und „· ersetzt V…“ in der PDF-Fußzeile; Speicher `tvb_ersetzt_v65`. „Neue Abrechnung“ auch nach Fehlschlag. Fehlercodes `vereinscode`/`passwort` in API-Antworten (vor jedem Dropbox-Zugriff); Browser gibt den Vorgang beim ersten Versuch dann wieder frei und zeigt die Meldung am Feld. 43 Tests. |
 
 ## 18. Prüfungen und ihr Aussageumfang
 

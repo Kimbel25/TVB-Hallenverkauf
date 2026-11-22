@@ -1,4 +1,4 @@
-# TVB Hallenverkauf – Version 6.4.1
+# TVB Hallenverkauf – Version 6.5
 
 Turnverein Birkenfeld · Abteilung Handball · Saison 2026/2027
 
@@ -20,7 +20,7 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
 
 ## Manuell aktualisieren
 
-1. TVB-Hallenverkauf-V6.4.1.zip entpacken.
+1. TVB-Hallenverkauf-V6.5.zip entpacken.
 2. Den gesamten Inhalt des entpackten Ordners im GitHub-Repository
    Kimbel25/TVB-Hallenverkauf auf oberster Ebene hochladen. Alle mitgelieferten
    Dateien ersetzen bzw. hinzufügen und gemeinsam committen. Nicht die ZIP oder
@@ -32,6 +32,22 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
    für den neuen Ablauf „Neue Abrechnung“ wählen.
 5. Beide nachfolgenden Abläufe mit Testdaten prüfen, einschließlich PDF und JSON
    in Dropbox. Das Paket wurde lokal geprüft; die echte Veröffentlichung erfolgt manuell.
+
+## Neu in Version 6.5
+
+- Abrechnung bearbeiten nach dem Senden: Nach einer fehlgeschlagenen ODER erfolgreichen
+  Übermittlung erscheint „Abrechnung bearbeiten“. Nach einer Rückfrage ist das Formular
+  wieder frei. Beim erneuten Senden entsteht ein NEUER Vorgang mit neuer Vorgangs- und
+  Belegnummer. Die alte Fassung bleibt in Dropbox unverändert; die neue enthält im JSON
+  „ersetzt“ (alte Vorgangs- und ggf. Belegnummer) und in der grauen PDF-Fußzeile
+  „· ersetzt V…“. So sieht der Kassenwart, welche Fassung gilt.
+  Bei geladenen offenen Vorlagen (Kassierer) und Korrekturen gibt es diesen Knopf nicht.
+- „Neue Abrechnung“ ist jetzt auch nach einer fehlgeschlagenen Übermittlung möglich
+  (mit Hinweis, dass eine doch angekommene Fassung in Dropbox bestehen bleibt).
+- Falscher Vereinscode: klare Meldung direkt am Feld („Der Vereinscode ist falsch
+  eingegeben …“). Es wird nichts gespeichert und das Formular bleibt bearbeitbar.
+  Ebenso eindeutige Meldung bei falschem Kassierer-Passwort.
+- Enthält die Fehlerbehebung aus 6.4.1. Datenformat bleibt 6.4 (neues optionales Feld „ersetzt“).
 
 ## Fehlerbehebung 6.4.1
 
@@ -241,7 +257,7 @@ Die vorhandenen iPhone-Home-Icons bleiben erhalten.
 
 ## Prüfstand
 
-41 lokale Funktionstests (inkl. Verbindungstest, Belegnummer und Korrektur): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
+43 lokale Funktionstests (inkl. Verbindungstest, Belegnummer, Korrektur, Vereinscode-Meldung und Bearbeiten): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
 Stückelung, parallele Ordnernamen, Teilfehler/Wiederholung, geschützte PDF-Vorschau,
 signierter Import, manipulierte Vorlagen und zweistufiger Abschluss.
 Zusätzlich Browserprüfung der oberen Knöpfe, Passwortöffnung und fehlenden Einnahmenfelder
