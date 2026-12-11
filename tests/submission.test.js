@@ -505,3 +505,18 @@ test('6.4: dieselbe Abrechnung mit geänderten Daten wird Fassung _2/_3, gleiche
  offen.abrechnung.person='Anders';assert.equal((await send(offen,{env:cashAuth})).data.fassung,2);
  await writeFile('tmp/pdfs/v67-fassung2.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett_2.pdf'))[1]);
 }));
+
+// ---------- 6.7.1: Kassierer-Abschluss mit mitgeschickter Vorlage ----------
+test('Kassierer-Abschluss nutzt die mitgeschickte Vorlage; Browser-Abweichungen stören nicht, Neuzählung wird _komplett_2',async()=>withDropbox(async fake=>{
+ const input=f64('00000000-0000-4000-8000-000000000681',{offen:true});input.abrechnung.kasseNr=2;
+ assert.equal((await send(input,{env:cashAuth})).status,200);
+ const open=lies(fake,'Damen 1 _ Herren.json');
+ // Browser schickt abweichende Grunddaten (z. B. alter „ersetzt“-Verweis) – nur die Zählung zählt.
+ const final={id:input.id,abrechnung:{...open,person:'Falsch',ersetzt:{id:'00000000-0000-4000-8000-000000000999'},kasse:{modus:'betrag',bestand:372}},kassiererPasswort:'unit-cashier',vorlage:open};
+ const r1=await send(final,{env:cashAuth});assert.equal(r1.status,200);assert.equal(r1.data.fassung,1);
+ const k=lies(fake,'_komplett.json');assert.equal(k.person,'Erika Müller');assert.equal(k.ersetzt,undefined);assert.equal(k.kasseNr,2);assert.equal(k.belegnummer,open.belegnummer);
+ const nochmal=structuredClone(final);nochmal.abrechnung.kasse.bestand=380;const r2=await send(nochmal,{env:cashAuth});
+ assert.equal(r2.status,200);assert.equal(r2.data.fassung,2);
+ const manip=structuredClone(final);manip.vorlage.person='Manipuliert';assert.equal((await send(manip,{env:cashAuth})).status,400);
+ const ohnePw=structuredClone(final);delete ohnePw.kassiererPasswort;assert.equal((await send(ohnePw,{env:cashAuth})).status,403);
+}));

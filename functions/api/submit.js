@@ -39,8 +39,24 @@ export async function handle({request,env},preview=false) {
       throw new PublicError('Serverkonfiguration muss vom Kassenwart geprüft werden.',503);
     }
     const input = await readInput(request);
-    const data = validieren(input);
+    let data = validieren(input);
     const neuesFormat=NEUE_FORMATE.includes(data.version);
+    // Seit 6.7.1: Beim Kassierer-Abschluss schickt der Browser die geladene Original-Vorlage mit.
+    // Grunddaten kommen dann ausschließlich aus dieser signierten Vorlage, aus dem Formular nur die
+    // Kassenzählung. So können Abweichungen im Browser den Abschluss nicht mehr blockieren.
+    if(input.vorlage&&!input.korrektur&&neuesFormat&&data.kassenVerantwortung==='kassierer'&&data.abschlussstatus==='komplett'){
+      await kassiererPruefen(input.kassiererPasswort,env);
+      const raw=input.vorlage;
+      if(!raw||typeof raw!=='object'||!NEUE_FORMATE.includes(raw.version))throw new PublicError('Bitte die offene JSON-Abrechnung erneut laden.',400);
+      const basis=validieren({id:raw.id,abrechnung:raw});
+      if(basis.abschlussstatus!=='offen'||basis.id!==data.id)throw new PublicError('Die geladene Vorlage passt nicht zu dieser Abrechnung. Bitte die offene JSON erneut laden.',400);
+      if(!await signaturGueltig(basis,raw.pruefung?.signatur,env))throw new PublicError('Die geladene Vorlage ist verändert oder nicht gültig. Bitte die originale offene JSON aus Dropbox laden.',400);
+      const zaehlung=input.abrechnung?.kasse||{};
+      data=validieren({id:basis.id,abrechnung:{...raw,kasse:{modus:zaehlung.modus,bestand:zaehlung.bestand,stueckelung:zaehlung.stueckelung,
+        sonstigeEinnahmen:raw.kasse?.sonstigeEinnahmen??0,einnahmenText:raw.kasse?.einnahmenText??''}}});
+      if(data.abschlussstatus!=='komplett')throw new PublicError('Bitte die Kassenzählung eintragen.',400);
+      input.nachweisOffen=raw.pruefung.signatur;
+    }
     const kassiererAbschluss=neuesFormat&&data.kassenVerantwortung==='kassierer'&&data.abschlussstatus==='komplett'&&!input.korrektur;
     if(!preview&&input.korrektur)return await korrekturSpeichern(input,data,request,env);
     if(kassiererAbschluss || (preview&&neuesFormat&&data.abschlussstatus==='komplett'))await kassiererPruefen(input.kassiererPasswort,env);

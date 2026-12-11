@@ -1,6 +1,6 @@
 // Zentrale Versionsangaben. Die App-Version ist nur Anzeige; das Datenformat bestimmt
 // Server-Prüfung, PDF-Layout und Ablageordner und bleibt bei reinen Oberflächen-Updates gleich.
-const APP_VERSION='6.7';
+const APP_VERSION='6.7.1';
 const DATENFORMAT='6.4';
 const NEUE_FORMATE=['6.0','6.1','6.4'];
 const ZAEHL_FORMATE=['5.0',...NEUE_FORMATE];
@@ -18,7 +18,8 @@ try{const c=JSON.parse(localStorage.getItem(importKey)||'null');if(c&&typeof c.i
 let korrekturKontext=null;
 const korrekturKey='tvb_korrektur_v64';
 try{const c=JSON.parse(localStorage.getItem(korrekturKey)||'null');if(c&&typeof c.id==='string'&&c.original&&Number.isInteger(c.stand))korrekturKontext=c;}catch{}
-function schutzDaten(){return {kassiererPasswort,nachweisOffen:importKontext?.nachweisOffen};}
+// Seit 6.7.1 wird die geladene Original-Vorlage mitgeschickt; der Server übernimmt daraus die Grunddaten.
+function schutzDaten(){return {kassiererPasswort,nachweisOffen:importKontext?.nachweisOffen,...(importKontext?.vorlage?{vorlage:importKontext.vorlage}:{})};}
 function wirdGezaehlt(){
  return $('zaehlVerantwortung').value==='hallendienst'||!!importKontext||!!korrekturKontext||
   !!(istNeuesFormat(storedSubmission?.abrechnung.version)&&storedSubmission.abrechnung.kasse?.modus!=='ausstehend');
@@ -72,13 +73,13 @@ async function auswertungFreigeben(){
  finally{knopfLaedt(button,false);}
 }
 function jsonLadenStarten(){
- if(sending||(storedSubmission&&storedSubmission.state!=='sent')){toast('Bitte zuerst den offenen Übermittlungsversuch abschließen.','fehler');return;}
+ if(sending){toast('Bitte warten, die Übermittlung läuft noch.','fehler');return;}
  if(!auswertungEntsperrt){zeigeKassiererAnmeldung('Zum Laden einer JSON zuerst das Kassierer-Passwort eingeben. Danach die JSON-Datei auswählen.','json');return;}
  zeigeKassiererAnmeldung('','json');
 }
 function jsonDateiWaehlen(modus='offen'){dateiModus=modus;$('jsonDatei').click();}
 function korrekturStarten(){
- if(sending||(storedSubmission&&storedSubmission.state!=='sent')){toast('Bitte zuerst den offenen Übermittlungsversuch abschließen.','fehler');return;}
+ if(sending){toast('Bitte warten, die Übermittlung läuft noch.','fehler');return;}
  if(!auswertungEntsperrt){zeigeKassiererAnmeldung('Zum Korrigieren zuerst das Kassierer-Passwort eingeben. Danach die komplette JSON-Datei auswählen.','json');return;}
  zeigeKassiererAnmeldung('','json');
 }
@@ -107,7 +108,7 @@ async function jsonDateiLaden(){
  const input=$('jsonDatei'),file=input.files?.[0];if(!file)return;
  try{
   if(!auswertungEntsperrt||!kassiererPasswort){zeigeKassiererAnmeldung(undefined,'json');throw Error('Bitte zuerst den Kassierer-Bereich freigeben.');}
-  if(sending||(storedSubmission&&storedSubmission.state!=='sent'))throw Error('Bitte zuerst den offenen Übermittlungsversuch abschließen.');
+  if(sending)throw Error('Bitte warten, die Übermittlung läuft noch.');
   if(file.size>50000)throw Error('Diese JSON-Datei ist zu groß.');
   let beleg;try{beleg=JSON.parse(await file.text());}catch{throw Error('Die ausgewählte Datei enthält keine gültige JSON-Abrechnung.');}
   if(dateiModus==='korrektur'){await korrekturDateiLaden(beleg);return;}
@@ -116,7 +117,7 @@ async function jsonDateiLaden(){
   $('importStatus').textContent='';
   if(!await bestaetigen('Abrechnung laden?','Die aktuellen Formulareingaben werden durch diese geprüfte offene Abrechnung ersetzt.','Ersetzen'))return;
   clearTimeout(saveTimer);
-  const context={id:result.abrechnung.id,nachweisOffen:result.nachweisOffen};
+  const context={id:result.abrechnung.id,nachweisOffen:result.nachweisOffen,vorlage:beleg};
   localStorage.setItem(importKey,JSON.stringify(context));localStorage.setItem(key,JSON.stringify(result.abrechnung));localStorage.removeItem(sendKey);
   storedSubmission=null;importKontext=context;previewId=context.id;korrekturKontext=null;localStorage.removeItem(korrekturKey);korrekturAnzeigen();
   laden();renderWaren();renderAusgaben();berechnen();lockForm(false);

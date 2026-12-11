@@ -1,4 +1,4 @@
-# TVB Hallenverkauf – Version 6.7
+# TVB Hallenverkauf – Version 6.7.1
 
 Turnverein Birkenfeld · Abteilung Handball · Saison 2026/2027
 
@@ -20,7 +20,7 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
 
 ## Manuell aktualisieren
 
-1. TVB-Hallenverkauf-V6.7.zip entpacken.
+1. TVB-Hallenverkauf-V6.7.1.zip entpacken.
 2. Den gesamten Inhalt des entpackten Ordners im GitHub-Repository
    Kimbel25/TVB-Hallenverkauf auf oberster Ebene hochladen. Alle mitgelieferten
    Dateien ersetzen bzw. hinzufügen und gemeinsam committen. Nicht die ZIP oder
@@ -32,6 +32,18 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
    für den neuen Ablauf „Neue Abrechnung“ wählen.
 5. Beide nachfolgenden Abläufe mit Testdaten prüfen, einschließlich PDF und JSON
    in Dropbox. Das Paket wurde lokal geprüft; die echte Veröffentlichung erfolgt manuell.
+
+## Fehlerbehebung 6.7.1 – Kassierer-Abschluss geladener JSON
+
+Meldung „Die geladene Vorlage ist verändert oder nicht gültig“ beim Übermitteln nach dem
+Laden einer offenen JSON. Ursache: Der Browser setzte die Grunddaten selbst neu zusammen und
+hängte dabei u. a. einen noch gespeicherten „ersetzt“-Verweis aus Version 6.5 an. Dadurch
+passte die Prüfsumme nicht mehr zur Vorlage.
+Jetzt schickt die App die geladene Original-JSON mit. Der Server übernimmt alle Grunddaten
+direkt daraus und vom Formular nur die Kassenzählung. Der alte Verweis wird gelöscht.
+Erneutes Übermitteln mit anderer Zählung legt …_komplett_2 usw. ab. Eine JSON kann auch nach
+einem fehlgeschlagenen oder erfolgreichen Versuch jederzeit erneut geladen werden.
+Nach dem Update die offene JSON bitte einmal neu laden.
 
 ## Neu in Version 6.7 – erneutes Speichern ohne Fehlermeldung
 
@@ -281,7 +293,7 @@ Die vorhandenen iPhone-Home-Icons bleiben erhalten.
 
 ## Prüfstand
 
-45 lokale Funktionstests (inkl. Verbindungstest, Belegnummer, Korrektur, Vereinscode-Meldung und Bearbeiten): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
+46 lokale Funktionstests (inkl. Verbindungstest, Belegnummer, Korrektur, Vereinscode-Meldung und Bearbeiten): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
 Stückelung, parallele Ordnernamen, Teilfehler/Wiederholung, geschützte PDF-Vorschau,
 signierter Import, manipulierte Vorlagen und zweistufiger Abschluss.
 Zusätzlich Browserprüfung der oberen Knöpfe, Passwortöffnung und fehlenden Einnahmenfelder

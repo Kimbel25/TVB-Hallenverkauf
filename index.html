@@ -405,7 +405,7 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <button type="button" class="knopf getoent" id="neuNachSenden" data-immer onclick="zuruecksetzen()" style="margin-top:10px" hidden>Neue Abrechnung beginnen</button>
 
 </main>
-<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.7</span></footer>
+<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.7.1</span></footer>
 
 <div id="toast" role="status" aria-live="polite" hidden><span class="punkt" aria-hidden="true"></span><span id="toastText"></span></div>
 
@@ -452,9 +452,9 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <input id="jsonDatei" type="file" accept=".json,application/json" hidden onchange="jsonDateiLaden()" aria-label="JSON-Abrechnung auswählen">
 </dialog>
 
-<script src="/assets/ablauf.js?v=6.7"></script>
-<script src="/assets/kasse.js?v=6.7"></script>
-<script src="/assets/feier.js?v=6.7"></script>
+<script src="/assets/ablauf.js?v=6.7.1"></script>
+<script src="/assets/kasse.js?v=6.7.1"></script>
+<script src="/assets/feier.js?v=6.7.1"></script>
 <script>
 const aktuelleArtikel=[
 ["Bier/Radler/Alkoholfrei – 20er Kasten",16],
@@ -827,7 +827,6 @@ function daten(){
 return {
 version:formularVersion,
 ...(korrekturKontext?.belegnummer?{belegnummer:korrekturKontext.belegnummer}:{}),
-...(ersetztKontext&&!korrekturKontext&&formularVersion===DATENFORMAT?{ersetzt:{id:ersetztKontext.id,belegnummer:ersetztKontext.belegnummer||''}}:{}),
 datum:$("datum").value,
 mannschaft:$("mannschaft").value,
 mannschaften:[teamWert('team1'),teamWert('team2')].filter(Boolean),
@@ -927,7 +926,7 @@ try {
 // Sie wird dann als NEUER Vorgang mit neuer Vorgangsnummer gesendet; der alte bleibt, wie er ist.
 const ersetztKey='tvb_ersetzt_v65';
 let ersetztKontext=null;
-try{const c=JSON.parse(localStorage.getItem(ersetztKey)||'null');if(c&&typeof c.id==='string')ersetztKontext=c;}catch{}
+try{localStorage.removeItem(ersetztKey);}catch{} // Verweis aus 6.5 wird nicht mehr verwendet
 function nachSendenKnoepfe(){
  const r=storedSubmission;
  $('neuNachSenden').hidden=!r||sending;
