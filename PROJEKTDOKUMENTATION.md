@@ -1,7 +1,7 @@
 # TVB Hallenverkauf – vollständige Projekt- und Übergabedokumentation
 
 **Dokumentationsstand:** 12. November 2026  
-**Zuletzt hier erstellte Anwendungsversion:** 6.5, Datenformat 6.4, Paketversion `6.5.0`  
+**Zuletzt hier erstellte Anwendungsversion:** 6.7, Datenformat 6.4, Paketversion `6.7.0`  
 **Verein:** Turnverein Birkenfeld · Abteilung Handball  
 **Saison:** 2026/2027
 
@@ -661,6 +661,8 @@ Die Tabelle fasst die hier dokumentierten Entwicklungsschritte zusammen. Maßgeb
 | 6.4 | Neues Datenformat 6.4 (6.1-PDF als `pdf-v61.js` eingefroren): Belegnummer `V`+JJMMTT+`-n` serverseitig über `/Abrechnungen/_Belegnummern/<Nr>.lock` reserviert, im PDF rechts oben; Abzüge und Auszahlungen rot; Korrektur kompletter Abrechnungen (`/api/korrektur` laden, Speichern über `/api/submit` mit `korrektur`) als `…_komplett_<Stand>` mit Protokoll `korrekturen` und dezentem „· Stand“ in der Fußzeile; 41 Tests. |
 | 6.4.1 | Fehlerbehebung: `files/upload`-Konflikte kommen als `UploadWriteFailed` (`error.reason[".tag"]==="conflict"`), nicht als `error.path`. Dadurch scheiterte ab 6.4.0 jede zweite Abrechnung eines Tages an der Belegnummer-Reservierung (und schon vorher die Ordnerreservierung bei gleichem Datum und gleicher Mannschaft). Test-Dropbox liefert jetzt das echte Antwortformat; Fehlermeldung nennt die Dropbox-Kennung; `path_lower` wird NFC-normalisiert verglichen. |
 | 6.5 | „Abrechnung bearbeiten“ nach fehlgeschlagener oder bestätigter Übermittlung → neuer Vorgang (neue ID/Belegnummer) mit optionalem Feld `ersetzt {id, belegnummer?}` im 6.4-Datensatz und „· ersetzt V…“ in der PDF-Fußzeile; Speicher `tvb_ersetzt_v65`. „Neue Abrechnung“ auch nach Fehlschlag. Fehlercodes `vereinscode`/`passwort` in API-Antworten (vor jedem Dropbox-Zugriff); Browser gibt den Vorgang beim ersten Versuch dann wieder frei und zeigt die Meldung am Feld. 43 Tests. |
+| 6.6 | Kassenauswahl 1–6 (Segmentauswahl unter „Hallendienst“, Pflicht bei neuen Abrechnungen); optionales Feld `kasseNr` (Ganzzahl 1–6) im 6.4-Datensatz, PDF-Kopfzeile „Kasse:“ nur wenn vorhanden (ältere 6.4-Vorgänge bleiben bytegleich), Änderung im Korrekturprotokoll; 44 Tests. |
+| 6.7 | Nicht mehr starr: Neue-Format-Vorgänge (6.0/6.1/6.4) speichern über `fassungSpeichern()` in der ersten freien Fassung `<stamm>[_n].json/.pdf`; gleicher Inhalt → gleiche Fassung (idempotent), anderer Inhalt → nächste Fassung statt 409. Sperrdateien unter `_Vorgaenge` nur noch dokumentierend (`sperreTolerant`). 6.4-Datensätze ab Fassung 2 mit Feld `fassung` (Signatur/PDF-Fußzeile). Korrekturen: Stand = nächste freie Fassung ≥ 2, Protokoll-Stände nur noch aufsteigend (nicht lückenlos). „Abrechnung bearbeiten“ behält die Vorgangs-ID und ist für alle Abläufe verfügbar; Kassenauswahl im Korrekturmodus nicht Pflicht. 45 Tests. |
 
 ## 18. Prüfungen und ihr Aussageumfang
 

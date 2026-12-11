@@ -56,27 +56,45 @@ export async function handle({request,env},preview=false) {
       if(!data.belegnummer)data.belegnummer=await belegnummerReservieren(dropbox,data);
     }
     if(neuesFormat) data.pruefung={verfahren:'HMAC-SHA256',signatur:await signatur(data,env)};
-    const fontResponse = await env.ASSETS.fetch(new URL('/assets/fonts/NotoSans.deflate',request.url));
-    if(!fontResponse.ok) throw new Error('font');
+    const fontBytes = await schrift(env,request);
     // Vor dem ersten Dropbox-Schreibvorgang auf vollständig erzeugbares PDF prüfen.
-    const pdf = await createPdf(data,await fontResponse.arrayBuffer());
+    let pdf = await createPdf(data,fontBytes);
     if(preview) return new Response(pdf,{headers:{'Content-Type':'application/pdf','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':"inline; filename=\"Hallenverkauf.pdf\"; filename*=UTF-8''"+encodeURIComponent(dateiname(data)+'.pdf')}});
-    const json = new TextEncoder().encode(JSON.stringify(data,null,2));
+    let json = new TextEncoder().encode(JSON.stringify(data,null,2));
     if(!dropbox){dropbox = new Dropbox(env);await dropbox.connect();}
     await dropbox.folder('/Abrechnungen');
     await dropbox.folder('/Abrechnungen/V4_1');
     // Globale ID statt Datum/Mannschaft im Pfad: geänderte Daten unter gleicher ID kollidieren.
     let path = '/Abrechnungen/V4_1/' + data.id;
-    if(['5.0',...NEUE_FORMATE].includes(data.version)) {
+    if(neuesFormat) {
+      // Ab 6.7 nicht mehr starr: wird dieselbe Abrechnung mit anderen Daten erneut gespeichert
+      // (z. B. Zählung geändert), entsteht im selben Ordner einfach die nächste Fassung _2, _3 …
       const base='/Abrechnungen/V'+data.version.replace('.','_');
       await dropbox.folder(base);await dropbox.folder(base+'/_Vorgaenge');
-      if(neuesFormat){
-        await dropbox.file(base+'/_Vorgaenge/'+data.id+'.basis.lock',new TextEncoder().encode(kanonisch(offeneBasis(data))));
-        await dropbox.file(base+'/_Vorgaenge/'+data.id+'.'+data.abschlussstatus+'.lock',json);
-      }else await dropbox.file(base+'/_Vorgaenge/'+data.id+'.lock',json);
+      await sperreTolerant(dropbox,base+'/_Vorgaenge/'+data.id+'.basis.lock',new TextEncoder().encode(kanonisch(offeneBasis(data))));
+      await sperreTolerant(dropbox,base+'/_Vorgaenge/'+data.id+'.'+data.abschlussstatus+'.lock',json);
       const ordner=await ordnerReservieren(dropbox,base,ordnername(data),data.id);
       await dropbox.folder(base+'/'+ordner);
-      path=base+'/'+ordner+'/'+ordner+(neuesFormat&&data.abschlussstatus==='komplett'?'_komplett':'');
+      const stamm=base+'/'+ordner+'/'+ordner+(data.abschlussstatus==='komplett'?'_komplett':'');
+      const ergebnis=await fassungSpeichern(dropbox,stamm,1,async n=>{
+        if(data.version==='6.4'){
+          delete data.pruefung;if(n>1)data.fassung=n;else delete data.fassung;
+          data.pruefung={verfahren:'HMAC-SHA256',signatur:await signatur(data,env)};
+          json=new TextEncoder().encode(JSON.stringify(data,null,2));
+          const pdfBytes=n>1?await createPdf(data,fontBytes):pdf;
+          return {json,pdf:async()=>pdfBytes};
+        }
+        return {json,pdf:async()=>pdf};
+      });
+      return reply({ok:true, version:data.version, id:data.id, status:'vollständig', abrechnungsstatus:data.abschlussstatus, ...(data.belegnummer?{belegnummer:data.belegnummer}:{}), fassung:ergebnis.fassung, dateien:ergebnis.dateien});
+    }
+    if(data.version==='5.0') {
+      const base='/Abrechnungen/V'+data.version.replace('.','_');
+      await dropbox.folder(base);await dropbox.folder(base+'/_Vorgaenge');
+      await dropbox.file(base+'/_Vorgaenge/'+data.id+'.lock',json);
+      const ordner=await ordnerReservieren(dropbox,base,ordnername(data),data.id);
+      await dropbox.folder(base+'/'+ordner);
+      path=base+'/'+ordner+'/'+ordner;
     } else if(['4.2','4.3','4.4','4.5'].includes(data.version)) {
       const base='/Abrechnungen/V'+data.version.replace('.','_');
       await dropbox.folder(base);
@@ -88,7 +106,7 @@ export async function handle({request,env},preview=false) {
     }
     const jsonFile = await dropbox.file(path + '.json',json);
     const pdfFile = await dropbox.file(path + '.pdf',pdf,{notify:true});
-    return reply({ok:true, version:data.version, id:data.id, status:'vollständig', ...(neuesFormat?{abrechnungsstatus:data.abschlussstatus}:{}), ...(data.belegnummer?{belegnummer:data.belegnummer}:{}), dateien:{json:jsonFile,pdf:pdfFile}});
+    return reply({ok:true, version:data.version, id:data.id, status:'vollständig', dateien:{json:jsonFile,pdf:pdfFile}});
   } catch(error) {
     // Keine Zugangsdaten, Nutzdaten oder Dropbox-Antworten in Logs/Fehlermeldungen.
     if(error instanceof PublicError) return reply({ok:false,error:error.message,...(error.code?{code:error.code}:{})},error.status);
@@ -167,30 +185,54 @@ async function korrekturSpeichern(input,data,request,env){
   const liste=aenderungen(original,data);
   if(!liste.length)throw new PublicError('Es wurde nichts geändert.');
   const bisher=original.korrekturen||[];
-  const stand=(bisher.length?bisher[bisher.length-1].stand:1)+1;
   const dropbox=new Dropbox(env);await dropbox.connect();
   delete data.ersetzt;if(original.ersetzt)data.ersetzt=original.ersetzt;
+  delete data.fassung;
   data.belegnummer=original.belegnummer||await belegnummerReservieren(dropbox,original);
-  data.korrekturen=[...bisher,{stand,datum:k.datum,grund:k.grund.normalize('NFC').trim().slice(0,500),aenderungen:liste,vorherSignatur:raw.pruefung.signatur}];
-  // Erneut durch die Prüfung schicken, damit das gespeicherte JSON exakt dem späteren Ladeergebnis entspricht.
-  const geprueft=validieren({id:data.id,abrechnung:data});
-  geprueft.pruefung={verfahren:'HMAC-SHA256',signatur:await signatur(geprueft,env)};
-  const fontResponse=await env.ASSETS.fetch(new URL('/assets/fonts/NotoSans.deflate',request.url));
-  if(!fontResponse.ok)throw new Error('font');
-  const pdf=await createPdf(geprueft,await fontResponse.arrayBuffer());
-  const json=new TextEncoder().encode(JSON.stringify(geprueft,null,2));
+  const fontBytes=await schrift(env,request);
   const base='/Abrechnungen/V'+original.version.replace('.','_');
   await dropbox.folder(base);await dropbox.folder(base+'/_Vorgaenge');
-  // Ein Korrekturstand ist unveränderlich; abweichender Inhalt unter gleichem Stand wird abgelehnt.
-  try{await dropbox.file(base+'/_Vorgaenge/'+data.id+'.korrektur'+stand+'.lock',json);}
-  catch(error){
-    if(error instanceof PublicError&&error.status===409)throw new PublicError('Für diese Abrechnung gibt es bereits Korrekturstand '+stand+'. Bitte die neueste JSON (…_'+stand+'.json) laden und von dort aus weiter korrigieren.',409);
-    throw error;
-  }
   const ordner=await ordnerReservieren(dropbox,base,ordnername(original),data.id);
   await dropbox.folder(base+'/'+ordner);
-  const path=base+'/'+ordner+'/'+ordner+'_komplett_'+stand;
-  const jsonFile=await dropbox.file(path+'.json',json);
-  const pdfFile=await dropbox.file(path+'.pdf',pdf,{notify:true});
-  return reply({ok:true,version:geprueft.version,id:geprueft.id,status:'vollständig',abrechnungsstatus:'komplett',belegnummer:geprueft.belegnummer,korrekturStand:stand,dateien:{json:jsonFile,pdf:pdfFile}});
+  // Stand = nächste freie Fassung „…_komplett_<n>“ (ab 2). Wird die Korrektur erneut oder von einer
+  // älteren Fassung aus gespeichert, wird einfach weitergezählt statt abgelehnt.
+  const ab=Math.max(2,(bisher.length?bisher[bisher.length-1].stand:1)+1,(original.fassung||1)+1);
+  let geprueft;
+  const ergebnis=await fassungSpeichern(dropbox,base+'/'+ordner+'/'+ordner+'_komplett',ab,async n=>{
+    data.korrekturen=[...bisher,{stand:n,datum:k.datum,grund:k.grund.normalize('NFC').trim().slice(0,500),aenderungen:liste,vorherSignatur:raw.pruefung.signatur}];
+    data.fassung=n;
+    // Erneut durch die Prüfung schicken, damit das gespeicherte JSON exakt dem späteren Ladeergebnis entspricht.
+    geprueft=validieren({id:data.id,abrechnung:data});
+    geprueft.pruefung={verfahren:'HMAC-SHA256',signatur:await signatur(geprueft,env)};
+    const json=new TextEncoder().encode(JSON.stringify(geprueft,null,2));
+    const pdfBytes=await createPdf(geprueft,fontBytes); // vor dem Schreiben prüfen
+    return {json,pdf:async()=>pdfBytes};
+  });
+  await sperreTolerant(dropbox,base+'/_Vorgaenge/'+data.id+'.korrektur'+ergebnis.fassung+'.lock',new TextEncoder().encode(JSON.stringify({fassung:ergebnis.fassung})));
+  return reply({ok:true,version:geprueft.version,id:geprueft.id,status:'vollständig',abrechnungsstatus:'komplett',belegnummer:geprueft.belegnummer,korrekturStand:ergebnis.fassung,fassung:ergebnis.fassung,dateien:ergebnis.dateien});
+}
+
+async function schrift(env,request){
+  const fontResponse=await env.ASSETS.fetch(new URL('/assets/fonts/NotoSans.deflate',request.url));
+  if(!fontResponse.ok)throw new Error('font');
+  return await fontResponse.arrayBuffer();
+}
+// Technische Sperrdateien dokumentieren den ersten Stand; spätere abweichende Fassungen sind erlaubt.
+async function sperreTolerant(dropbox,path,bytes){
+  try{await dropbox.file(path,bytes);}catch(error){if(!(error instanceof PublicError)||error.status!==409)throw error;}
+}
+// Speichert JSON + PDF unter „<stamm>.json/.pdf“ bzw. „<stamm>_<n>.…“ in der ersten freien Fassung.
+// Gleicher Inhalt (Wiederholung) landet in derselben Fassung; anderer Inhalt in der nächsten.
+async function fassungSpeichern(dropbox,stamm,ab,erzeugen){
+  for(let n=ab;n<ab+60;n++){
+    const pfad=stamm+(n>1?'_'+n:'');
+    const {json,pdf}=await erzeugen(n);
+    let jsonFile,pdfFile;
+    try{jsonFile=await dropbox.file(pfad+'.json',json);}
+    catch(error){if(error instanceof PublicError&&error.status===409)continue;throw error;}
+    try{pdfFile=await dropbox.file(pfad+'.pdf',await pdf(),{notify:true});}
+    catch(error){if(error instanceof PublicError&&error.status===409)continue;throw error;}
+    return {fassung:n,dateien:{json:jsonFile,pdf:pdfFile}};
+  }
+  throw new PublicError('Zu viele Fassungen dieser Abrechnung. Bitte den Kassenwart kontaktieren.',409);
 }

@@ -300,7 +300,7 @@ test('import verifies signatures, ignores forged derived totals, rejects modifie
  const complete=JSON.parse(new TextDecoder().decode([...fake.files.entries()].find(([p])=>p.endsWith('_komplett.json'))[1]));
  assert.equal((await admin({kassiererPasswort:'unit-cashier',beleg:complete},true)).status,400);
 }));
-test('cashier completes only authenticated signed input, same ID and folder, with immutable finished stage',async()=>withDropbox(async fake=>{
+test('cashier completes only authenticated signed input, same ID and folder; changed recount becomes _komplett_2',async()=>withDropbox(async fake=>{
  const input=nextFixture();const raw=await savedOpen(fake,input);
  const before=new Map(fake.files);const loaded=await admin({kassiererPasswort:'unit-cashier',beleg:raw},true);
  const final=finalFrom(input,loaded);
@@ -311,7 +311,9 @@ test('cashier completes only authenticated signed input, same ID and folder, wit
  const pdfPath=[...fake.files.keys()].find(p=>p.endsWith('_komplett.pdf'));assert.ok(pdfPath.includes('/2026-11-03_Hallenverkauf_Damen 1 _ Herren/'));
  for(const [path,bytes]of before)assert.deepEqual(fake.files.get(path),bytes);
  assert.equal(fake.files.size,8);assert.equal((await send(final,{env:cashAuth})).status,200);assert.equal(fake.files.size,8);
- assert.equal((await send(finalFrom(input,loaded,401),{env:cashAuth})).status,409);
+ const neu=await send(finalFrom(input,loaded,401),{env:cashAuth});assert.equal(neu.status,200);assert.equal(neu.data.fassung,2);
+ assert.ok(fake.files.has(pdfPath.replace(/_komplett\.pdf$/,'_komplett_2.pdf')));assert.deepEqual(fake.files.get(pdfPath),before.get(pdfPath)??fake.files.get(pdfPath));
+ assert.equal((await send(finalFrom(input,loaded,401),{env:cashAuth})).data.fassung,2);
  await writeFile('tmp/pdfs/v60-komplett.pdf',fake.files.get(pdfPath));
 }));
 test('two-team payout splits rounded overall share exactly in half without second rounding',async()=>withDropbox(async fake=>{
@@ -415,7 +417,7 @@ test('6.4 offene Abrechnung behält ihre Belegnummer beim Kassierer-Abschluss',a
  const falsch=structuredClone(final);falsch.abrechnung.belegnummer='V261115-9';assert.equal((await send(falsch,{env:cashAuth})).status,400);
  assert.ok(!fake.files.has('/Abrechnungen/_Belegnummern/V261115-2.lock'));
 }));
-test('Korrektur speichert _komplett_2 mit Protokoll, Original bleibt, Stände sind unveränderlich',async()=>withDropbox(async fake=>{
+test('Korrektur speichert _komplett_2 mit Protokoll, Original bleibt, weitere Speicherungen zählen hoch',async()=>withDropbox(async fake=>{
  const input=f64('00000000-0000-4000-8000-000000000645');assert.equal((await send(input,{env:cashAuth})).status,200);
  const original=lies(fake,'_komplett.json');const vorher=new Map(fake.files);
  assert.equal((await korrekturLaden(original,'falsch')).status,403);
@@ -432,11 +434,12 @@ test('Korrektur speichert _komplett_2 mit Protokoll, Original bleibt, Stände si
  assert.equal(k2.kassenabrechnung.bestandCent,41050);assert.equal(k2.belegnummer,'V261115-1');
  assert.ok([...fake.files.keys()].some(p=>/\/2026-11-15_Hallenverkauf_Damen 1 _ Herren\/2026-11-15_Hallenverkauf_Damen 1 _ Herren_komplett_2\.pdf$/.test(p)));
  const n=fake.files.size;assert.equal((await send(korr(original,neu),{env:cashAuth})).status,200);assert.equal(fake.files.size,n);
- const anders=structuredClone(neu);anders.kasse.bestand=411;assert.equal((await send(korr(original,anders),{env:cashAuth})).status,409);
+ const anders=structuredClone(neu);anders.kasse.bestand=411;const r2b=await send(korr(original,anders),{env:cashAuth});assert.equal(r2b.status,200);assert.equal(r2b.data.korrekturStand,3);
  const weiter=await korrekturLaden(k2);assert.equal(weiter.data.stand,2);
- const r3=await send(korr(k2,anders,'Zählfehler'),{env:cashAuth});assert.equal(r3.status,200);assert.equal(r3.data.korrekturStand,3);
- const k3=lies(fake,'_komplett_3.json');assert.deepEqual(k3.korrekturen.map(k=>k.stand),[2,3]);
- await writeFile('tmp/pdfs/v64-korrektur.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett_3.pdf'))[1]);
+ const r3=await send(korr(k2,anders,'Zählfehler'),{env:cashAuth});assert.equal(r3.status,200);assert.equal(r3.data.korrekturStand,4);
+ const k4=lies(fake,'_komplett_4.json');assert.deepEqual(k4.korrekturen.map(k=>k.stand),[2,4]);assert.equal(k4.fassung,4);
+ assert.equal((await korrekturLaden(k4)).status,200);
+ await writeFile('tmp/pdfs/v64-korrektur.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett_4.pdf'))[1]);
 }));
 test('Korrektur einer 6.1-Abrechnung bleibt im V6_1-Ordner und erhält eine Belegnummer; offene werden abgelehnt',async()=>withDropbox(async fake=>{
  const alt=nextFixture('00000000-0000-4000-8000-000000000647');alt.abrechnung.version='6.1';alt.abrechnung.kassenVerantwortung='hallendienst';alt.abrechnung.kasse={modus:'betrag',bestand:372};
@@ -471,4 +474,34 @@ test('bearbeitete Abrechnung wird neuer Vorgang mit Verweis auf den alten',async
  const fertig=await send({id:offen.id,abrechnung:{...loaded.data.abrechnung,kasse:{modus:'betrag',bestand:380}},kassiererPasswort:'unit-cashier',nachweisOffen:loaded.data.nachweisOffen},{env:cashAuth});
  assert.equal(fertig.status,200);
  await writeFile('tmp/pdfs/v65-ersetzt.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett.pdf')&&p.includes('(2)'))[1]);
+}));
+
+// ---------- Version 6.6: Kassennummer ----------
+test('Kassennummer 1–6 wird gespeichert, geprüft und bei Korrekturen protokolliert',async()=>withDropbox(async fake=>{
+ const input=f64('00000000-0000-4000-8000-000000000661');input.abrechnung.kasseNr=3;
+ assert.equal((await send(input,{env:cashAuth})).status,200);
+ const json=lies(fake,'_komplett.json');assert.equal(json.kasseNr,3);
+ for(const falsch of [0,7,'3',2.5]){const x=f64('00000000-0000-4000-8000-000000000662');x.abrechnung.kasseNr=falsch;assert.equal((await send(x,{env:cashAuth})).status,400);}
+ const ohne=f64('00000000-0000-4000-8000-000000000663');assert.equal((await send(ohne,{env:cashAuth})).status,200);
+ const geladen=await korrekturLaden(json);const neu={...geladen.data.abrechnung,kasseNr:5};
+ const r=await send(korr(json,neu,'Falsche Kasse gewählt'),{env:cashAuth});assert.equal(r.status,200);
+ const k2=lies(fake,'_komplett_2.json');assert.equal(k2.kasseNr,5);
+ assert.ok(k2.korrekturen[0].aenderungen.some(a=>a.feld==='Kasse'&&a.alt==='Kasse 3'&&a.neu==='Kasse 5'));
+ await writeFile('tmp/pdfs/v66-kasse.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett.pdf'))[1]);
+}));
+
+// ---------- Version 6.7: erneutes Speichern zählt hoch statt Fehler ----------
+test('6.4: dieselbe Abrechnung mit geänderten Daten wird Fassung _2/_3, gleiche Daten bleiben bei ihrer Fassung',async()=>withDropbox(async fake=>{
+ const a=f64('00000000-0000-4000-8000-000000000671');a.abrechnung.kasseNr=1;
+ const r1=await send(a,{env:cashAuth});assert.equal(r1.data.fassung,1);
+ const b=structuredClone(a);b.abrechnung.kasse.bestand=420;
+ const r2=await send(b,{env:cashAuth});assert.equal(r2.status,200);assert.equal(r2.data.fassung,2);assert.equal(r2.data.belegnummer,r1.data.belegnummer);
+ assert.deepEqual(await send(b,{env:cashAuth}),r2);
+ const c=structuredClone(a);c.abrechnung.kasse.bestand=430;assert.equal((await send(c,{env:cashAuth})).data.fassung,3);
+ assert.equal((await send(a,{env:cashAuth})).data.fassung,1);
+ const j2=lies(fake,'_komplett_2.json');assert.equal(j2.fassung,2);assert.equal(j2.kassenabrechnung.bestandCent,42000);
+ assert.equal(lies(fake,'_komplett.json').fassung,undefined);
+ const offen=f64('00000000-0000-4000-8000-000000000672',{offen:true,datum:'2026-11-16'});assert.equal((await send(offen,{env:cashAuth})).data.fassung,1);
+ offen.abrechnung.person='Anders';assert.equal((await send(offen,{env:cashAuth})).data.fassung,2);
+ await writeFile('tmp/pdfs/v67-fassung2.pdf',[...fake.files.entries()].find(([p])=>p.endsWith('_komplett_2.pdf'))[1]);
 }));

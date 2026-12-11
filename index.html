@@ -143,6 +143,7 @@ textarea{display:block;width:100%;border:0;background:transparent;padding:12px 1
 .segmented button{min-height:34px;border-radius:7px;font-size:14px;font-weight:500;padding:6px 6px;line-height:1.2;transition:background .2s,box-shadow .2s}
 .segmented button.aktiv{background:var(--segAktiv);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
 .segmented.gesperrt{opacity:.55}
+.segmented[data-select="kasseNr"] button{font-size:17px;font-variant-numeric:tabular-nums}
 .segQuelle{display:none}
 .segBlock+.segBlock,.karte+.segBlock,.fussnote+.segBlock{margin-top:18px}
 
@@ -304,6 +305,13 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <div class="zeile"><label for="person">Name</label><input id="person" placeholder="Vor- und Nachname" autocomplete="name"></div>
 </div>
 <p class="fussnote">Die zweite Mannschaft ist optional.</p>
+<div class="segBlock" style="margin-top:18px">
+<div class="segLabel" id="kasseNrLabel">Kasse (Nummer auf dem Aufkleber)</div>
+<div class="segmented" data-select="kasseNr" role="radiogroup" aria-labelledby="kasseNrLabel">
+<button type="button" role="radio" data-wert="1" aria-label="Kasse 1">1</button><button type="button" role="radio" data-wert="2" aria-label="Kasse 2">2</button><button type="button" role="radio" data-wert="3" aria-label="Kasse 3">3</button><button type="button" role="radio" data-wert="4" aria-label="Kasse 4">4</button><button type="button" role="radio" data-wert="5" aria-label="Kasse 5">5</button><button type="button" role="radio" data-wert="6" aria-label="Kasse 6">6</button>
+</div>
+<select id="kasseNr" class="segQuelle" aria-labelledby="kasseNrLabel"><option value="">Bitte auswählen …</option><option value="1">Kasse 1</option><option value="2">Kasse 2</option><option value="3">Kasse 3</option><option value="4">Kasse 4</option><option value="5">Kasse 5</option><option value="6">Kasse 6</option></select>
+</div>
 
 <h2 class="gruppe"><span class="nr">2</span>Wareneinsatz plus Getränke</h2>
 <p class="fussnote oben">Getränke, Hanuta/Duplo, Chips und Dosen für die Abrechnung – keine Verkaufseinnahmen.</p>
@@ -397,7 +405,7 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <button type="button" class="knopf getoent" id="neuNachSenden" data-immer onclick="zuruecksetzen()" style="margin-top:10px" hidden>Neue Abrechnung beginnen</button>
 
 </main>
-<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.5</span></footer>
+<footer>Turnverein Birkenfeld · Abteilung Handball · Saison <span data-saison>2026/2027</span> · Version <span data-app-version>6.7</span></footer>
 
 <div id="toast" role="status" aria-live="polite" hidden><span class="punkt" aria-hidden="true"></span><span id="toastText"></span></div>
 
@@ -444,9 +452,9 @@ dialog.feier::backdrop{background:rgba(0,0,0,.45)}
 <input id="jsonDatei" type="file" accept=".json,application/json" hidden onchange="jsonDateiLaden()" aria-label="JSON-Abrechnung auswählen">
 </dialog>
 
-<script src="/assets/ablauf.js?v=6.5"></script>
-<script src="/assets/kasse.js?v=6.5"></script>
-<script src="/assets/feier.js?v=6.5"></script>
+<script src="/assets/ablauf.js?v=6.7"></script>
+<script src="/assets/kasse.js?v=6.7"></script>
+<script src="/assets/feier.js?v=6.7"></script>
 <script>
 const aktuelleArtikel=[
 ["Bier/Radler/Alkoholfrei – 20er Kasten",16],
@@ -563,7 +571,7 @@ function erfolgZeigen(art,id,schritte=[],ergebnis={}){
   offen:'Der vorläufige Beleg und die offene JSON sind gespeichert. Der Kassierer muss die Kassenzählung noch ergänzen. Die Abrechnung ist noch nicht komplett.',
   korrektur:'Stand '+ergebnis.korrekturStand+' liegt als „…_komplett_'+ergebnis.korrekturStand+'“ neben dem Original. Das Original bleibt unverändert; Grund und Änderungen stehen im JSON.',
   test:'Server und Dropbox sind erreichbar. Es wurde nichts gespeichert. Für die echte Übermittlung den richtigen Vereinscode eingeben.'}[art];
- $('erfolgVorgang').textContent=art==='test'?'Testlauf – keine Abrechnung übermittelt':'Vorgang '+id;
+ $('erfolgVorgang').textContent=art==='test'?'Testlauf – keine Abrechnung übermittelt':'Vorgang '+id+(art!=='korrektur'&&ergebnis.fassung>1?' · Fassung '+ergebnis.fassung+' (Dateiname endet auf _'+ergebnis.fassung+')':'');
  $('erfolgBeleg').hidden=!ergebnis.belegnummer;$('erfolgBeleg').textContent=ergebnis.belegnummer?'Beleg-Nr. '+ergebnis.belegnummer:'';
  const liste=$('testSchritte');liste.replaceChildren();liste.hidden=!schritte.length;
  for(const s of schritte){
@@ -584,7 +592,7 @@ $('erfolgDialog').addEventListener('close',()=>TVBFeier.feierStoppen($('feierCan
 function korrekturAnzeigen(){
  const an=!!korrekturKontext;
  $('korrekturBanner').hidden=!an;$('korrekturBlock').hidden=!an;$('vereinscodeBlock').hidden=an;
- if(an)$('korrekturBannerText').textContent='Korrekturmodus'+(korrekturKontext.belegnummer?' · Beleg '+korrekturKontext.belegnummer:'')+' · wird Stand '+(korrekturKontext.stand+1);
+ if(an)$('korrekturBannerText').textContent='Korrekturmodus'+(korrekturKontext.belegnummer?' · Beleg '+korrekturKontext.belegnummer:'')+' · wird als neue Fassung gespeichert';
 }
 // Vorher/Nachher der wichtigsten Werte mit Differenz (z. B. Nachzahlung oder Rückforderung).
 function korrekturVergleichZeigen(neu){
@@ -826,6 +834,7 @@ mannschaften:[teamWert('team1'),teamWert('team2')].filter(Boolean),
 kassenVerantwortung:$('zaehlVerantwortung').value,
 teamAuswahl:{erste:$("team1").value,zweite:$("team2").value,eigen1:$("team1Eigen").value,eigen2:$("team2Eigen").value},
 person:$("person").value,
+...($("kasseNr").value?{kasseNr:Number($("kasseNr").value)}:{}),
 waren:artikel.map((a,i)=>({
 bezeichnung:a[0],anzahl:mengen[i]||0,
 einzelpreis:a[1],summe:a[1]*(mengen[i]||0)
@@ -862,6 +871,7 @@ if(legacy||pfandAlt){artikel=[...aktuelleArtikel];artikel.splice(14,0,['Pfand �
 $("datum").value=d.datum||"";
 teamsLaden(d);
 $("person").value=d.person||"";
+$("kasseNr").value=Number.isInteger(d.kasseNr)&&d.kasseNr>=1&&d.kasseNr<=6?String(d.kasseNr):"";
 $("quittungen").checked=!!d.quittungen;
 $("bemerkung").value=d.bemerkung||"";
 kasseLaden(ladeKasseMitMigration(d.kasse,d.version));
@@ -880,6 +890,8 @@ if($('team2').value==='custom' && !teamWert('team2'))return feldFehler($('team2E
 if(teamWert('team2') && teamWert('team1').toLocaleLowerCase('de-DE')===teamWert('team2').toLocaleLowerCase('de-DE'))return feldFehler($('team2'),'Bitte zwei unterschiedliche Mannschaften oder Gruppen auswählen.');
 if($('mannschaft').value.length>120)return feldFehler($('team1'),'Die Gruppenbezeichnungen sind zusammen zu lang (höchstens 120 Zeichen).');
 if(!$("person").value.trim())return feldFehler($('person'),'Bitte deinen Namen eingeben.');
+// Neue Abrechnungen brauchen die Kassennummer; geladene ältere Vorlagen haben ggf. keine.
+if(formularVersion===DATENFORMAT&&!importKontext&&!korrekturKontext&&!$("kasseNr").value)return feldFehler(document.querySelector('[data-select="kasseNr"]'),'Bitte die Kasse auswählen (Nummer auf dem Aufkleber).');
 const ohneText=ausgaben.findIndex(a=>Number(a.betrag)>0&&!String(a.text).trim());
 if(ohneText>=0)return feldFehler($('ausgaben').children[ohneText].querySelector('select'),'Bitte alle sonstigen Ausgaben mit einer Bezeichnung versehen.');
 if(ausgaben.some(a=>Number(a.betrag)>0)&&!$("quittungen").checked)return feldFehler($('quittungen'),'Bitte bestätigen, dass die Quittungen in der Kasse liegen.');
@@ -919,24 +931,23 @@ try{const c=JSON.parse(localStorage.getItem(ersetztKey)||'null');if(c&&typeof c.
 function nachSendenKnoepfe(){
  const r=storedSubmission;
  $('neuNachSenden').hidden=!r||sending;
- // Bei geladener offener Vorlage oder Korrektur ist der Vorgang fest verknüpft – dort nur „Neue Abrechnung“.
- $('bearbeitenButton').hidden=!r||sending||!!importKontext||!!korrekturKontext||!!r.korrektur;
+ $('bearbeitenButton').hidden=!r||sending;
 }
+// Seit 6.7: Bearbeiten behält den Vorgang (gleiche Vorgangs- und Belegnummer). Beim erneuten Senden
+// legt der Server mit geänderten Daten einfach die nächste Fassung (…_2, _3 …) daneben ab.
 async function abrechnungBearbeiten(){
  const alt=storedSubmission;if(sending||!alt)return;
  const nr=alt.receipt?.belegnummer;
- const text=alt.state==='sent'
-  ?'Diese Abrechnung ist bereits gespeichert'+(nr?' (Beleg '+nr+')':'')+'. Nach dem Ändern wird sie als neuer Vorgang mit neuer Belegnummer übermittelt. Die bisherige bleibt in Dropbox; die neue verweist auf sie.'
-  :'Die letzte Übermittlung wurde nicht bestätigt. Nach dem Ändern wird die Abrechnung als neuer Vorgang mit neuer Vorgangsnummer gesendet. Falls die alte doch angekommen ist, verweist die neue auf sie.';
+ const text=(alt.state==='sent'
+  ?'Die Abrechnung ist bereits gespeichert'+(nr?' (Beleg '+nr+')':'')+'. '
+  :'Die letzte Übermittlung wurde nicht bestätigt. ')+'Nach dem Ändern einfach erneut senden: In Dropbox entsteht daneben eine weitere Fassung (…_2, _3 …). Die bisherige bleibt erhalten.';
  if(!await bestaetigen('Abrechnung bearbeiten?',text,'Bearbeiten'))return;
- ersetztKontext={id:alt.id,belegnummer:nr||''};
- localStorage.setItem(ersetztKey,JSON.stringify(ersetztKontext));
  localStorage.setItem(key,JSON.stringify(alt.abrechnung));
  localStorage.removeItem(sendKey);
- storedSubmission=null;previewId=crypto.randomUUID();
- laden();renderWaren();renderAusgaben();berechnen();lockForm(false);fehlerLoeschen();
- $("sendenButton").disabled=false;sendeKnopf("Abrechnung übermitteln");
- $("sendeStatus").textContent="Bearbeitung: Beim Senden entsteht ein neuer Vorgang"+(nr?" (ersetzt Beleg "+nr+")":"")+".";
+ storedSubmission=null;previewId=alt.id;
+ laden();renderWaren();renderAusgaben();berechnen();lockForm(false);fehlerLoeschen();korrekturAnzeigen();
+ $("sendenButton").disabled=false;sendeKnopf(korrekturKontext?"Korrektur speichern":importKontext?"Komplette Abrechnung übermitteln":"Abrechnung übermitteln");
+ $("sendeStatus").textContent="Bearbeitung: Nach dem Ändern erneut senden – es wird eine weitere Fassung abgelegt.";
  nachSendenKnoepfe();
  toast('Abrechnung kann wieder bearbeitet werden.','ok');
  scrollTo({top:0,behavior:'smooth'});
@@ -966,6 +977,7 @@ ausgaben=[];
 $("datum").value=new Date().toLocaleDateString("en-CA");
 teamsLaden({});
 $("person").value="";
+$("kasseNr").value="";
 $("quittungen").checked=false;
 $("bemerkung").value="";
 kasseLaden();$('zaehlVerantwortung').value='';zustaendigkeitAnzeigen();korrekturAnzeigen();
@@ -973,7 +985,7 @@ renderWaren();renderAusgaben();berechnen();
 scrollTo({top:0,behavior:'smooth'});
 toast('Neue Abrechnung begonnen.','ok');
 }
-["datum","mannschaft","person","quittungen","bemerkung"].forEach(id=>{
+["datum","mannschaft","person","kasseNr","quittungen","bemerkung"].forEach(id=>{
 $(id).addEventListener("input",speichern);
 $(id).addEventListener("change",speichern);
 });
@@ -1125,10 +1137,10 @@ async function sendSubmission() {
         status.textContent='Korrektur als Stand '+result.korrekturStand+' gespeichert. Beleg-Nr. '+result.belegnummer+'. Vorgang: '+record.id;
         erfolgZeigen('korrektur',record.id,[],result);return;
       }
-      status.textContent=(result.belegnummer?'Beleg-Nr. '+result.belegnummer+'. ':'')+(offen?'Vorläufiger Beleg und offene JSON erfolgreich übermittelt. Der Kassierer soll noch zählen. Vorgang: ':'Komplette Abrechnung: PDF und JSON erfolgreich in Dropbox bestätigt. Vorgang: ')+record.id;
+      status.textContent=(result.belegnummer?'Beleg-Nr. '+result.belegnummer+'. ':'')+(result.fassung>1?'Als Fassung '+result.fassung+' gespeichert. ':'')+(offen?'Vorläufiger Beleg und offene JSON erfolgreich übermittelt. Der Kassierer soll noch zählen. Vorgang: ':'Komplette Abrechnung: PDF und JSON erfolgreich in Dropbox bestätigt. Vorgang: ')+record.id;
       erfolgZeigen(offen?'offen':'komplett',record.id,[],result);
     } catch(error) {
-      status.textContent="Nicht als erfolgreich bestätigt: "+error.message+
+      status.textContent="Nicht als erfolgreich bestätigt: "+error.message.replace(/\s*Bitte dieselbe Abrechnung erneut übermitteln\.?/,"")+
         (storedSubmission ? " Bitte dieselbe Abrechnung erneut übermitteln oder über „Abrechnung bearbeiten“ ändern. Vorgang: "+record.id : " Bitte Eingaben korrigieren.");
       button.disabled=false; sendeKnopf(storedSubmission?"Erneut übermitteln":"Abrechnung übermitteln");
       nachSendenKnoepfe();

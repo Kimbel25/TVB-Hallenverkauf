@@ -1,4 +1,4 @@
-# TVB Hallenverkauf – Version 6.5
+# TVB Hallenverkauf – Version 6.7
 
 Turnverein Birkenfeld · Abteilung Handball · Saison 2026/2027
 
@@ -20,7 +20,7 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
 
 ## Manuell aktualisieren
 
-1. TVB-Hallenverkauf-V6.5.zip entpacken.
+1. TVB-Hallenverkauf-V6.7.zip entpacken.
 2. Den gesamten Inhalt des entpackten Ordners im GitHub-Repository
    Kimbel25/TVB-Hallenverkauf auf oberster Ebene hochladen. Alle mitgelieferten
    Dateien ersetzen bzw. hinzufügen und gemeinsam committen. Nicht die ZIP oder
@@ -32,6 +32,30 @@ Für Preview-Deployments wäre das neue Secret dort zusätzlich separat einzuric
    für den neuen Ablauf „Neue Abrechnung“ wählen.
 5. Beide nachfolgenden Abläufe mit Testdaten prüfen, einschließlich PDF und JSON
    in Dropbox. Das Paket wurde lokal geprüft; die echte Veröffentlichung erfolgt manuell.
+
+## Neu in Version 6.7 – erneutes Speichern ohne Fehlermeldung
+
+- Wird dieselbe Abrechnung erneut mit geänderten Daten gespeichert (z. B. Kassenzählung durch
+  den Kassierer ein zweites Mal, nach „Abrechnung bearbeiten“ oder eine weitere Korrektur),
+  gibt es keine Fehlermeldung mehr. Im selben Ordner entsteht einfach die nächste Fassung:
+  …_komplett.pdf, …_komplett_2.pdf, …_komplett_3.pdf (offene Belege entsprechend …_2).
+  Belegnummer und Vorgangsnummer bleiben gleich. Die höchste Nummer ist die neueste Fassung.
+- Gleiche Daten noch einmal gesendet (z. B. doppelt getippt oder Wiederholung nach
+  Verbindungsabbruch) erzeugen keine zusätzliche Datei.
+- „Abrechnung bearbeiten“ behält jetzt den Vorgang (statt eines neuen Vorgangs wie in 6.5) und
+  steht auch nach Kassierer-Abschluss und Korrektur zur Verfügung.
+- Korrekturen erhalten die nächste freie Fassungsnummer; ein „Stand ist bereits vergeben“
+  gibt es nicht mehr. Ältere Abrechnungen ohne Kassennummer können ohne Kassenauswahl
+  korrigiert werden.
+- Im PDF steht die Fassung dezent in der Fußzeile („Vorgang: … · 2“), im JSON als „fassung“.
+
+## Neu in Version 6.6
+
+- Kassenauswahl: Unter „1. Hallendienst“ wird die verwendete Kasse 1–6 gewählt (Nummer
+  auf dem Aufkleber). Bei neuen Abrechnungen ist die Auswahl Pflicht. Die Nummer steht im
+  PDF in den Kopfdaten („Kasse: Kasse 3“) und im JSON als „kasseNr“. Eine geänderte Kasse
+  erscheint bei Korrekturen im Protokoll. Bereits begonnene oder geladene ältere
+  Abrechnungen ohne Kassennummer bleiben gültig. Datenformat bleibt 6.4.
 
 ## Neu in Version 6.5
 
@@ -257,7 +281,7 @@ Die vorhandenen iPhone-Home-Icons bleiben erhalten.
 
 ## Prüfstand
 
-43 lokale Funktionstests (inkl. Verbindungstest, Belegnummer, Korrektur, Vereinscode-Meldung und Bearbeiten): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
+45 lokale Funktionstests (inkl. Verbindungstest, Belegnummer, Korrektur, Vereinscode-Meldung und Bearbeiten): alte Versionen, Preisprüfung, Spenden, Rundungen, Fehlbeträge,
 Stückelung, parallele Ordnernamen, Teilfehler/Wiederholung, geschützte PDF-Vorschau,
 signierter Import, manipulierte Vorlagen und zweistufiger Abschluss.
 Zusätzlich Browserprüfung der oberen Knöpfe, Passwortöffnung und fehlenden Einnahmenfelder

@@ -1,6 +1,6 @@
 // Zentrale Versionsangaben. Die App-Version ist nur Anzeige; das Datenformat bestimmt
 // Server-Prüfung, PDF-Layout und Ablageordner und bleibt bei reinen Oberflächen-Updates gleich.
-const APP_VERSION='6.5';
+const APP_VERSION='6.7';
 const DATENFORMAT='6.4';
 const NEUE_FORMATE=['6.0','6.1','6.4'];
 const ZAEHL_FORMATE=['5.0',...NEUE_FORMATE];
@@ -87,7 +87,7 @@ async function korrekturDateiLaden(beleg){
  const result=await kassiererApi('/api/korrektur',{kassiererPasswort,beleg});
  $('importStatus').textContent='';
  const nr=result.abrechnung.belegnummer?' (Beleg '+result.abrechnung.belegnummer+')':'';
- if(!await bestaetigen('Abrechnung korrigieren?','Die Abrechnung'+nr+' wird zum Bearbeiten geladen. Gespeichert wird später als Stand '+(result.stand+1)+' neben dem Original; das Original bleibt unverändert.','Laden'))return;
+ if(!await bestaetigen('Abrechnung korrigieren?','Die Abrechnung'+nr+' wird zum Bearbeiten geladen. Gespeichert wird später als weitere Fassung (…_komplett_2, _3 …) neben dem Original; das Original bleibt unverändert.','Laden'))return;
  clearTimeout(saveTimer);
  const heute=new Date().toLocaleDateString('en-CA');
  korrekturKontext={id:result.abrechnung.id,original:beleg,stand:result.stand,belegnummer:result.abrechnung.belegnummer||'',datum:heute};
